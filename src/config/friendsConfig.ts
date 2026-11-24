@@ -147,7 +147,25 @@ export const friendsConfig: FriendLink[] = [
     tags: ["Blog"],
     weight: 87,
     enabled: true,
+  },
+  {
+    title: "霜降の幻想乡",
+    imgurl: "https://frost-awa.dynv6.net/info/get_icon",
+    desc: "Touhou Railway Ticket System，是面向幻想乡的铁路售票系统",
+    siteurl: "//frost-awa.dynv6.net/",
+    tags: ["System"],
+    weight: 86,
+    enabled: true,
   }
+  // {
+  //   title: "",
+  //   imgurl: "",
+  //   desc: "",
+  //   siteurl: "//",
+  //   tags: [""],
+  //   weight: 0,
+  //   enabled: true,
+  // }
 ];
 
 // 获取启用的友链并进行排序
