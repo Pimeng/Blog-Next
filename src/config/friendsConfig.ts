@@ -174,6 +174,15 @@ export const friendsConfig: FriendLink[] = [
     tags: ["Homepage"],
     weight: 84,
     enabled: true,
+  },
+  {
+    title: "XiGua",
+    imgurl: "https://home.dyxiguajun.dpdns.org/homepage-assets/xigua-portrait-B1LPHtPD.webp",
+    desc: "西瓜的正在不断拓展的小站",
+    siteurl: "//home.dyxiguajun.dpdns.org",
+    tags: ["Homepage"],
+    weight: 0,
+    enabled: true,
   }
   // {
   //   title: "",
