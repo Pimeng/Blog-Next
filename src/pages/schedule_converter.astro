@@ -4,7 +4,7 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
 
 <MainGridLayout 
     title="课表文件转换器" 
-    description="快速将您的分享口令转换为合理的格式"
+    description="将时光课程表导出的课表文件转换为本站课程表格式"
 >
     <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
         <div class="card-base z-10 p-6 md:p-8 relative w-full">
@@ -15,37 +15,23 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
                         课表文件转换器
                     </h1>
                     <p class="text-black/60 dark:text-white/60">
-                        快速将您的分享口令转换为合理的格式
+                        将时光课程表导出的课表文件转换为本站课程表格式
                     </p>
                 </div>
 
-                <!-- 步骤一：获取 JSON -->
+                <!-- 步骤一：导出课表 -->
                 <div class="mb-8 p-5 rounded-xl bg-[var(--btn-plain-bg-hover)] border border-black/10 dark:border-white/10">
                     <div class="flex items-center gap-2 mb-4">
                         <span class="flex items-center justify-center w-8 h-8 rounded-full bg-[var(--primary)] text-white text-sm font-bold">1</span>
-                        <h2 class="text-lg font-bold text-black/80 dark:text-white/80">获取原始数据</h2>
+                        <h2 class="text-lg font-bold text-black/80 dark:text-white/80">导出课表文件</h2>
                     </div>
-                    <p class="text-sm text-black/60 dark:text-white/60 mb-4">
-                        输入 WakeUp 课程表的分享口令，点击获取按钮下载原始 JSON 文件。
+                    <p class="text-sm text-black/60 dark:text-white/60 mb-2">
+                        打开 <a href="https://github.com/ShiGuangSchedule/shiguangschedule" target="_blank" rel="noopener noreferrer" class="text-[var(--primary)] hover:underline">时光课程表</a>，依次进入
+                        <span class="font-medium text-black/80 dark:text-white/80">设置 → 课表导入/导出 → 课程文件导出</span>，
+                        选择要导出的课表，得到 <code class="bg-[var(--card-bg)] px-1 rounded">shiguangschedule_xxx.json</code> 文件。
                     </p>
-                    <div class="flex gap-2">
-                        <input
-                            type="text"
-                            id="shareKeyInput"
-                            placeholder="请输入分享口令，例如：bf7eba98391145d69d2565d470ef3115"
-                            class="flex-1 px-4 py-2.5 rounded-lg border border-black/10 dark:border-white/10 bg-[var(--card-bg)] text-black/90 dark:text-white/90 placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-[var(--primary)] transition-all text-sm"
-                        />
-                        <button
-                            id="getJsonBtn"
-                            class="px-4 py-2.5 rounded-lg bg-[var(--primary)] text-white font-medium hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-                            disabled
-                        >
-                            <span class="iconify" data-icon="material-symbols:download"></span>
-                            <span>获取 JSON</span>
-                        </button>
-                    </div>
-                    <p class="text-xs text-black/40 dark:text-white/40 mt-2">
-                        提示：输入分享口令后点击按钮，会在新标签页打开 API 链接，请右键 → 另存为，保存为 schedule.json
+                    <p class="text-xs text-black/40 dark:text-white/40">
+                        提示：请先在 App 中设置好学期开始日期，否则无法计算当前周次。
                     </p>
                 </div>
 
@@ -56,7 +42,7 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
                         <h2 class="text-lg font-bold text-black/80 dark:text-white/80">转换为课程表格式</h2>
                     </div>
                     <p class="text-sm text-black/60 dark:text-white/60 mb-4">
-                        上传或粘贴刚才下载的 JSON 文件内容，转换为标准课程表格式。
+                        上传或粘贴刚才导出的 JSON 文件内容，转换为本站课程表格式。时光课程表与 WakeUp 课程表的数据会自动识别。
                     </p>
                     
                     <div class="space-y-4">
@@ -87,11 +73,24 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
                             <textarea
                                 id="jsonInput"
                                 rows="6"
-                                placeholder="将下载的 JSON 文件内容粘贴到这里...（支持完整的API响应或data字段内容）"
+                                placeholder="将导出的 JSON 文件内容粘贴到这里..."
                                 class="w-full px-4 py-3 rounded-lg border border-black/10 dark:border-white/10 bg-[var(--card-bg)] text-black/90 dark:text-white/90 placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-[var(--primary)] transition-all resize-y font-mono text-sm"
                             ></textarea>
                         </div>
                         
+                        <!-- 课表名称 -->
+                        <div class="relative">
+                            <label for="tableNameInput" class="block text-sm font-medium text-black/70 dark:text-white/70 mb-2">
+                                课表名称（可选）
+                            </label>
+                            <input
+                                type="text"
+                                id="tableNameInput"
+                                placeholder="时光课程表的导出文件不含课表名称，可在此填写，例如学校名称"
+                                class="w-full px-4 py-2.5 rounded-lg border border-black/10 dark:border-white/10 bg-[var(--card-bg)] text-black/90 dark:text-white/90 placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-[var(--primary)] transition-all text-sm"
+                            />
+                        </div>
+
                         <button
                             id="convertBtn"
                             class="w-full py-3 px-6 rounded-lg bg-[var(--primary)] text-white font-medium hover:opacity-90 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
@@ -124,6 +123,10 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
                         <li><code class="bg-[var(--card-bg)] px-1 rounded">schedule_sources.json</code> - 课程列表</li>
                         <li><code class="bg-[var(--card-bg)] px-1 rounded">schedule_main.json</code> - 课程详细安排</li>
                     </ul>
+                    <p class="mt-3 text-xs text-black/50 dark:text-white/50 leading-relaxed">
+                        时光课程表的周次列表会被拆成连续区间（如单双周会拆为多段）；同名课程合并为一条课程信息；
+                        组合作息只保留基准作息的时间段。
+                    </p>
                 </div>
             </div>
         </div>
@@ -133,15 +136,6 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
 <script>
     import JSZip from 'jszip';
 
-    interface TimetableConfig {
-        courseLen: number;
-        id: number;
-        name: string;
-        sameBreakLen: boolean;
-        sameLen: boolean;
-        theBreakLen: number;
-    }
-
     interface TimeSlot {
         endTime: string;
         node: number;
@@ -149,35 +143,16 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
         timeTable: number;
     }
 
+    // 本站课表组件实际读取的配置字段；WakeUp 数据的其余字段原样保留
     interface TableConfig {
-        background: string;
-        courseTextColor: number;
-        id: number;
-        itemAlpha: number;
-        itemHeight: number;
-        itemTextSize: number;
         maxWeek: number;
         nodes: number;
-        school: string;
-        showOtherWeekCourse: boolean;
         showSat: boolean;
         showSun: boolean;
-        showTime: boolean;
         startDate: string;
-        strokeColor: number;
         sundayFirst: boolean;
         tableName: string;
-        textColor: number;
-        tid: string;
-        timeTable: number;
-        type: number;
-        updateTime: number;
-        widgetCourseTextColor: number;
-        widgetItemAlpha: number;
-        widgetItemHeight: number;
-        widgetItemTextSize: number;
-        widgetStrokeColor: number;
-        widgetTextColor: number;
+        [key: string]: unknown;
     }
 
     interface Course {
@@ -206,10 +181,234 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
         type: number;
     }
 
-    const shareKeyInput = document.getElementById('shareKeyInput') as HTMLInputElement;
-    const getJsonBtn = document.getElementById('getJsonBtn') as HTMLButtonElement;
+    // ===== 时光课程表（ShiGuangSchedule）导出格式 =====
+    // 对应 App 内 CourseImportExport.CourseTableExportModel：
+    // { courses: [...], timeSlots: [...], config: {...}, comboSchedule?: {...} }
+
+    interface ShiGuangCourse {
+        name: string;
+        teacher?: string;
+        position?: string;
+        /** 星期几，1=周一 … 7=周日 */
+        day: number;
+        startSection?: number | null;
+        endSection?: number | null;
+        /** 上课周次列表，例如 [1, 2, 3, 5] */
+        weeks?: number[];
+        isCustomTime?: boolean;
+        customStartTime?: string | null;
+        customEndTime?: string | null;
+        /** App 内配色方案的索引 */
+        color?: number | null;
+        remark?: string | null;
+        credit?: number | null;
+    }
+
+    interface ShiGuangTimeSlot {
+        number: number;
+        startTime: string;
+        endTime: string;
+        alias?: string | null;
+    }
+
+    interface ShiGuangConfig {
+        /** 学期开始日期，格式 yyyy-MM-dd */
+        semesterStartDate?: string | null;
+        semesterTotalWeeks?: number;
+        defaultClassDuration?: number;
+        defaultBreakDuration?: number;
+        /** 每周第一天，1=周一，7=周日 */
+        firstDayOfWeek?: number;
+    }
+
+    interface ShiGuangExport {
+        courses: ShiGuangCourse[];
+        timeSlots?: ShiGuangTimeSlot[] | null;
+        config?: ShiGuangConfig | null;
+    }
+
+    interface ParsedSchedule {
+        timeSlots: TimeSlot[];
+        tableConfig: TableConfig;
+        courses: Course[];
+        scheduleItems: ScheduleItem[];
+    }
+
+    // 时光课程表默认配色方案（浅色），用于把颜色索引还原为具体颜色
+    const SHIGUANG_COLORS = [
+        'ffcc99', 'ffe699', 'e6ff99', 'ccff99', '99ffb3', '99ffe6',
+        '99ffff', '99e6ff', 'b399ff', 'ff99e6', 'ff99cc', 'ff99b3',
+    ];
+
+    function shiGuangColor(index: number | null | undefined, fallbackIndex: number): string {
+        const i = typeof index === 'number' && index >= 0 ? index : fallbackIndex;
+        return `#ff${SHIGUANG_COLORS[i % SHIGUANG_COLORS.length]}`;
+    }
+
+    // 判断解析后的 JSON 是否为时光课程表导出文件
+    function isShiGuangExport(value: unknown): value is ShiGuangExport {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+        const record = value as Record<string, unknown>;
+        return Array.isArray(record.courses) && ('timeSlots' in record || 'config' in record);
+    }
+
+    function toMinutes(time: string): number {
+        const [h, m] = time.split(':').map(Number);
+        return h * 60 + m;
+    }
+
+    // 将周次列表压缩为连续区间，例如 [1,2,3,5,6] -> [[1,3],[5,6]]
+    // 本站课表按 startWeek~endWeek 判断是否上课，单双周等不连续的周次需拆成多段
+    function toWeekRanges(weeks: number[]): [number, number][] {
+        const sorted = [...new Set(weeks.filter(w => Number.isInteger(w) && w > 0))].sort((a, b) => a - b);
+        const ranges: [number, number][] = [];
+        for (const week of sorted) {
+            const last = ranges[ranges.length - 1];
+            if (last && week === last[1] + 1) {
+                last[1] = week;
+            } else {
+                ranges.push([week, week]);
+            }
+        }
+        return ranges;
+    }
+
+    // 自定义时间的课程没有节次，根据作息时间推算所在节次，便于排序
+    function inferNodes(start: string, end: string, slots: TimeSlot[]): { startNode: number; step: number } {
+        if (slots.length === 0) return { startNode: 1, step: 1 };
+        const s = toMinutes(start);
+        const e = toMinutes(end);
+        const overlapped = slots.filter(slot => toMinutes(slot.startTime) < e && toMinutes(slot.endTime) > s);
+        if (overlapped.length > 0) {
+            return { startNode: overlapped[0].node, step: overlapped.length };
+        }
+        // 与任何节次都不重叠时，归到其后最近的一节
+        const next = slots.find(slot => toMinutes(slot.startTime) >= e);
+        return { startNode: next ? next.node : slots[slots.length - 1].node, step: 1 };
+    }
+
+    // 统一日期格式为 yyyy-MM-dd
+    function normalizeDate(date: string): string {
+        const match = date.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (!match) {
+            throw new Error(`学期开始日期格式不正确：${date}`);
+        }
+        return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+    }
+
+    // 将时光课程表导出数据转换为本站课表格式（沿用 WakeUp 的四文件结构）
+    function convertShiGuang(data: ShiGuangExport, tableName: string): ParsedSchedule {
+        const config = data.config ?? {};
+        if (!config.semesterStartDate) {
+            throw new Error('导出文件中没有学期开始日期，请先在时光课程表中设置后重新导出');
+        }
+
+        const timeSlots: TimeSlot[] = (data.timeSlots ?? [])
+            .slice()
+            .sort((a, b) => a.number - b.number)
+            .map(slot => ({
+                endTime: slot.endTime,
+                node: slot.number,
+                startTime: slot.startTime,
+                timeTable: 1,
+            }));
+
+        // 同名课程合并为一条课程信息，课程安排通过 id 引用
+        const courses: Course[] = [];
+        const courseIdByName = new Map<string, number>();
+        const scheduleItems: ScheduleItem[] = [];
+        let skipped = 0;
+
+        for (const item of data.courses) {
+            const name = (item.name ?? '').trim();
+            if (!name || !(item.day >= 1 && item.day <= 7)) {
+                skipped += 1;
+                continue;
+            }
+
+            let startNode: number;
+            let step: number;
+            let ownTime = false;
+            let startTime = '';
+            let endTime = '';
+
+            if (item.isCustomTime && item.customStartTime && item.customEndTime) {
+                ownTime = true;
+                startTime = item.customStartTime;
+                endTime = item.customEndTime;
+                ({ startNode, step } = inferNodes(startTime, endTime, timeSlots));
+            } else if (typeof item.startSection === 'number') {
+                startNode = item.startSection;
+                const endSection = typeof item.endSection === 'number' ? item.endSection : item.startSection;
+                step = Math.max(1, endSection - item.startSection + 1);
+            } else {
+                skipped += 1;
+                continue;
+            }
+
+            let id = courseIdByName.get(name);
+            if (id === undefined) {
+                id = courses.length;
+                courseIdByName.set(name, id);
+                courses.push({
+                    color: shiGuangColor(item.color, id),
+                    courseName: name,
+                    credit: item.credit ?? 0,
+                    id,
+                    note: item.remark ?? '',
+                    tableId: 1,
+                });
+            } else if (!courses[id].note && item.remark) {
+                courses[id].note = item.remark;
+            }
+
+            for (const [startWeek, endWeek] of toWeekRanges(item.weeks ?? [])) {
+                scheduleItems.push({
+                    day: item.day,
+                    endTime,
+                    endWeek,
+                    id,
+                    level: 0,
+                    ownTime,
+                    room: item.position ?? '',
+                    startNode,
+                    startTime,
+                    startWeek,
+                    step,
+                    tableId: 1,
+                    teacher: item.teacher ?? '',
+                    type: 0,
+                });
+            }
+        }
+
+        if (skipped > 0) {
+            console.warn(`Skipped ${skipped} invalid course entries`);
+        }
+
+        const maxWeekInCourses = scheduleItems.reduce((max, s) => Math.max(max, s.endWeek), 0);
+        const maxNodeInCourses = scheduleItems.reduce((max, s) => Math.max(max, s.startNode + s.step - 1), 0);
+
+        const tableConfig: TableConfig = {
+            id: 1,
+            maxWeek: Math.max(config.semesterTotalWeeks ?? 0, maxWeekInCourses, 1),
+            nodes: Math.max(timeSlots.length, maxNodeInCourses),
+            showSat: scheduleItems.some(s => s.day === 6),
+            showSun: scheduleItems.some(s => s.day === 7),
+            startDate: normalizeDate(config.semesterStartDate),
+            sundayFirst: config.firstDayOfWeek === 7,
+            tableName: tableName || '时光课程表',
+            timeTable: 1,
+            source: 'shiguangschedule',
+            updateTime: Date.now(),
+        };
+
+        return { timeSlots, tableConfig, courses, scheduleItems };
+    }
+
     const fileInput = document.getElementById('fileInput') as HTMLInputElement;
     const jsonInput = document.getElementById('jsonInput') as HTMLTextAreaElement;
+    const tableNameInput = document.getElementById('tableNameInput') as HTMLInputElement;
     const convertBtn = document.getElementById('convertBtn') as HTMLButtonElement;
     const statusMessage = document.getElementById('statusMessage') as HTMLDivElement;
     const errorMsg = statusMessage.querySelector('.error-msg') as HTMLDivElement;
@@ -236,54 +435,6 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
     function hideStatus() {
         statusMessage.classList.add('hidden');
     }
-
-    // 提取分享口令的正则表达式（32位十六进制字符串）
-    function extractShareKey(text: string): string | null {
-        // 匹配 「」内的内容
-        const bracketMatch = text.match(/「([a-f0-9]{32})」/);
-        if (bracketMatch) {
-            return bracketMatch[1];
-        }
-        // 匹配 "分享口令为" 后面的内容
-        const prefixMatch = text.match(/分享口令为[「"']?([a-f0-9]{32})[」"']?/);
-        if (prefixMatch) {
-            return prefixMatch[1];
-        }
-        // 直接匹配32位十六进制字符串
-        const hexMatch = text.match(/\b([a-f0-9]{32})\b/);
-        if (hexMatch) {
-            return hexMatch[1];
-        }
-        return null;
-    }
-
-    // 处理粘贴事件
-    shareKeyInput.addEventListener('paste', () => {
-        // 使用 setTimeout 让粘贴内容先进入输入框
-        setTimeout(() => {
-            const text = shareKeyInput.value.trim();
-            const extractedKey = extractShareKey(text);
-            if (extractedKey) {
-                shareKeyInput.value = extractedKey;
-            }
-            // 更新按钮状态
-            getJsonBtn.disabled = !shareKeyInput.value.trim();
-        }, 0);
-    });
-
-    // 更新获取 JSON 按钮状态
-    shareKeyInput.addEventListener('input', () => {
-        const key = shareKeyInput.value.trim();
-        getJsonBtn.disabled = !key;
-    });
-
-    // 点击按钮打开 API 链接
-    getJsonBtn.addEventListener('click', () => {
-        const key = shareKeyInput.value.trim();
-        if (key) {
-            window.open(`https://i.wakeup.fun/share_schedule/get?key=${encodeURIComponent(key)}`, '_blank');
-        }
-    });
 
     // 文件上传处理
     fileInput.addEventListener('change', async (e) => {
@@ -341,32 +492,30 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
         return current;
     }
 
-    function parseScheduleData(rawData: string) {
+    // 解析 WakeUp 课程表分享数据（五行 JSON）
+    function parseWakeUpData(rawData: string): ParsedSchedule {
         const dataContent = extractScheduleContent(rawData);
-        
+
         const lines = dataContent.trim().split(/\r?\n/);
-        
+
         if (lines.length < 5) {
-            throw new Error('数据格式不正确，需要至少5行数据');
+            throw new Error('数据格式不正确：既不是时光课程表导出文件，也不是 WakeUp 分享数据');
         }
 
         // 第一行：时间表配置（timetableConfig）- 不需要保存
-        const timetableConfig: TimetableConfig = JSON.parse(lines[0]);
-        
         // 第二行：时间节点（time slots）-> schedule_time.json
         const timeSlots: TimeSlot[] = JSON.parse(lines[1]);
-        
+
         // 第三行：课程表配置（tableConfig）-> schedule_config.json
         const tableConfig: TableConfig = JSON.parse(lines[2]);
-        
+
         // 第四行：课程列表（courses）-> schedule_sources.json
         const courses: Course[] = JSON.parse(lines[3]);
-        
+
         // 第五行：课程安排（schedule items）-> schedule_main.json
         const scheduleItems: ScheduleItem[] = JSON.parse(lines[4]);
 
         return {
-            timetableConfig,
             timeSlots,
             tableConfig,
             courses,
@@ -374,12 +523,27 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
         };
     }
 
-    async function createZipFile(data: {
-        timeSlots: TimeSlot[];
-        tableConfig: TableConfig;
-        courses: Course[];
-        scheduleItems: ScheduleItem[];
-    }) {
+    // 自动识别数据来源：优先按时光课程表导出文件解析，否则按 WakeUp 分享数据解析
+    function parseScheduleData(rawData: string, tableName: string): ParsedSchedule {
+        let json: unknown;
+        try {
+            json = JSON.parse(rawData);
+        } catch {
+            json = undefined;
+        }
+
+        if (isShiGuangExport(json)) {
+            return convertShiGuang(json, tableName);
+        }
+
+        const parsed = parseWakeUpData(rawData);
+        if (tableName) {
+            parsed.tableConfig.tableName = tableName;
+        }
+        return parsed;
+    }
+
+    async function createZipFile(data: ParsedSchedule) {
         const zip = new JSZip();
         
         // 创建 schedule 文件夹
@@ -412,7 +576,7 @@ import MainGridLayout from "../layouts/MainGridLayout.astro";
 
         try {
             // 解析数据
-            const parsedData = parseScheduleData(content);
+            const parsedData = parseScheduleData(content, tableNameInput.value.trim());
             
             // 创建 ZIP 文件
             const zipBlob = await createZipFile(parsedData);
