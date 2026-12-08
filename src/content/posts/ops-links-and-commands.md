@@ -49,6 +49,53 @@ pip install -i https://pypi.tuna.tsinghua.edu.cn/simple --upgrade pip
 pip install -i <MIRROR_URL> numpy
 ```
 
+### Conda 镜像源
+
+先生成配置文件（已有配置文件可跳过）：
+
+```bash
+conda config --set show_channel_urls yes
+```
+
+编辑用户目录下的 `.condarc` 文件：
+
+- Windows（PowerShell）：`notepad "$HOME\.condarc"`
+- Linux / macOS：`nano ~/.condarc`
+
+如果已经有配置文件，建议先备份，再按需修改对应的配置项。
+
+::mirror-switcher{title="Conda 镜像源探测与切换" description="选择镜像后复制 YAML 配置到 .condarc 文件中，不是直接在终端执行；浏览器探测结果仅供参考。" language="yaml" default="清华 TUNA" timeout="3500" options='[{"label":"清华 TUNA","value":"https://mirrors.tuna.tsinghua.edu.cn/anaconda","probe":"https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge/noarch/","code":"channels:\n  - defaults\nshow_channel_urls: true\ndefault_channels:\n  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/main\n  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/r\n  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/msys2\ncustom_channels:\n  conda-forge: https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud"},{"label":"北外 BFSU","value":"https://mirrors.bfsu.edu.cn/anaconda","probe":"https://mirrors.bfsu.edu.cn/anaconda/cloud/conda-forge/noarch/","code":"channels:\n  - defaults\nshow_channel_urls: true\ndefault_channels:\n  - https://mirrors.bfsu.edu.cn/anaconda/pkgs/main\n  - https://mirrors.bfsu.edu.cn/anaconda/pkgs/r\n  - https://mirrors.bfsu.edu.cn/anaconda/pkgs/msys2\ncustom_channels:\n  conda-forge: https://mirrors.bfsu.edu.cn/anaconda/cloud"}]'}
+
+如果只使用 conda-forge（例如 Miniforge），可以改用下面的配置，不需要添加 defaults：
+
+```yaml
+channels:
+  - conda-forge
+  - nodefaults
+show_channel_urls: true
+custom_channels:
+  conda-forge: https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud
+```
+
+保存配置后清理索引缓存，并查看当前软件源：
+
+```bash
+conda clean -i -y
+conda info
+```
+
+测试安装：
+
+```bash
+conda create -n mirror-test numpy
+```
+
+:::NOTE
+如果慢在 `Solving environment` 而不是下载软件包，可以尝试使用 `conda config --set solver libmamba`（需要支持 libmamba 的 Conda 版本，较新版本已默认启用）。各镜像站同步的频道和平台可能不同，使用 defaults 还需遵守 Anaconda 官方仓库的服务条款。
+:::
+
+参考：[清华 TUNA](https://mirrors.tuna.tsinghua.edu.cn/help/anaconda/) / [北外 BFSU](https://mirrors.bfsu.edu.cn/help/anaconda/)
+
 ### Node.js
 
 #### NVM（官方Node.js管理器）： 
