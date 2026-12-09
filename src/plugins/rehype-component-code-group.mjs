@@ -14,11 +14,20 @@ function parseOptions(rawOptions) {
 		}
 
 		const options = parsed
-			.map((item) => ({
-				label: String(item?.label || "").trim(),
-				description: String(item?.description || "").trim(),
-				code: String(item?.code || "").replace(/\r\n/g, "\n"),
-			}))
+			.map((item) => {
+				const rawOs = item?.os;
+				const os = Array.isArray(rawOs)
+					? rawOs.map((v) => String(v || "").trim().toLowerCase()).filter(Boolean)
+					: typeof rawOs === "string" && rawOs.trim()
+						? [rawOs.trim().toLowerCase()]
+						: [];
+				return {
+					label: String(item?.label || "").trim(),
+					description: String(item?.description || "").trim(),
+					code: String(item?.code || "").replace(/\r\n/g, "\n"),
+					os,
+				};
+			})
 			.filter((item) => item.label && item.code);
 
 		if (options.length === 0) {
@@ -177,6 +186,7 @@ export function CodeGroupComponent(properties, children) {
 			}
 			#${groupId} .cg-code-line {
 				display: block;
+				min-height: 1.65em;
 			}
 			#${groupId} .cg-tok-cmd { color: var(--accent); font-weight: 600; }
 			#${groupId} .cg-tok-flag { color: #b45309; }
@@ -288,7 +298,7 @@ export function CodeGroupComponent(properties, children) {
 					};
 					codeEl.innerHTML = String(text).replace(/\\r\\n/g, "\\n").split("\\n")
 						.map((line) => '<span class="cg-code-line">' + highlightLine(line) + "</span>")
-						.join("\\n");
+						.join("");
 				};
 
 				const render = (index) => {
@@ -304,8 +314,41 @@ export function CodeGroupComponent(properties, children) {
 					if (descriptionEl) descriptionEl.textContent = current.description || "";
 				};
 
+				const detectBrowserOs = () => {
+					const raw = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "").toLowerCase();
+					if (raw.includes("win")) return "windows";
+					if (raw.includes("mac") && !raw.includes("iphone") && !raw.includes("ipad")) return "macos";
+					return "linux";
+				};
+
+				const hasOsTags = options.some((opt) => Array.isArray(opt.os) && opt.os.length > 0);
+				const findIndexByOs = (osKey) => options.findIndex((opt) => Array.isArray(opt.os) && opt.os.includes(osKey));
+
 				for (const tab of tabs) {
-					tab.addEventListener("click", () => render(Number(tab.dataset.index || 0)));
+					tab.addEventListener("click", () => {
+						const idx = Number(tab.dataset.index || 0);
+						render(idx);
+						const chosenOs = options[idx]?.os?.[0];
+						if (chosenOs) {
+							window.dispatchEvent(new CustomEvent("blog-os-change", { detail: { os: chosenOs, source: "${groupId}" } }));
+						}
+					});
+				}
+
+				if (hasOsTags) {
+					const detected = detectBrowserOs();
+					const matched = findIndexByOs(detected);
+					if (matched !== -1) {
+						activeIndex = matched;
+					}
+					window.addEventListener("blog-os-change", (event) => {
+						const detail = event?.detail;
+						if (!detail || detail.source === "${groupId}") return;
+						const nextIdx = findIndexByOs(detail.os);
+						if (nextIdx !== -1) {
+							render(nextIdx);
+						}
+					});
 				}
 
 				if (copyButton) {
@@ -322,7 +365,7 @@ export function CodeGroupComponent(properties, children) {
 					});
 				}
 
-				render(${defaultIndex});
+				render(activeIndex);
 			})();
 		`),
 	]);

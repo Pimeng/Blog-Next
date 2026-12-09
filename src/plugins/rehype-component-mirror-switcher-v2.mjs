@@ -4,35 +4,74 @@ function createHiddenError(message) {
 	return h("div", { class: "hidden" }, message);
 }
 
+const OS_LABELS = {
+	linux: "Linux",
+	macos: "macOS",
+	windows: "Windows",
+};
+
+const OS_ORDER = ["linux", "macos", "windows"];
+
+function normalizeCodes(item) {
+	const rawCodes = item?.codes;
+	if (!rawCodes || typeof rawCodes !== "object" || Array.isArray(rawCodes)) {
+		return null;
+	}
+	const result = {};
+	for (const [k, v] of Object.entries(rawCodes)) {
+		const key = String(k || "").trim().toLowerCase();
+		const val = String(v || "").replace(/\r\n/g, "\n");
+		if (key && val) result[key] = val;
+	}
+	return Object.keys(result).length > 0 ? result : null;
+}
+
 function parseOptions(rawOptions) {
-	if (!rawOptions) return { options: [], error: 'Missing "options" attribute.' };
+	if (!rawOptions) return { options: [], osList: [], error: 'Missing "options" attribute.' };
 
 	try {
 		const parsed = JSON.parse(rawOptions);
 		if (!Array.isArray(parsed)) {
-			return { options: [], error: '"options" must be a JSON array.' };
+			return { options: [], osList: [], error: '"options" must be a JSON array.' };
 		}
 
+		const osSet = new Set();
 		const options = parsed
-			.map((item) => ({
-				label: String(item?.label || "").trim(),
-				value: String(item?.value || item?.probe || "").trim(),
-				probe: String(item?.probe || item?.value || "").trim(),
-				code: String(item?.code || "").replace(/\r\n/g, "\n"),
-			}))
+			.map((item) => {
+				const codes = normalizeCodes(item);
+				if (codes) {
+					for (const key of Object.keys(codes)) osSet.add(key);
+				}
+				const fallbackCode = String(item?.code || "").replace(/\r\n/g, "\n") || (codes ? Object.values(codes)[0] : "");
+				return {
+					label: String(item?.label || "").trim(),
+					value: String(item?.value || item?.probe || "").trim(),
+					probe: String(item?.probe || item?.value || "").trim(),
+					code: fallbackCode,
+					codes,
+				};
+			})
 			.filter((item) => item.label && item.code);
 
 		if (options.length === 0) {
 			return {
 				options: [],
+				osList: [],
 				error: '"options" must contain at least one item with "label" and "code".',
 			};
 		}
 
-		return { options, error: null };
+		const osList = Array.from(osSet).sort((a, b) => {
+			const ia = OS_ORDER.indexOf(a);
+			const ib = OS_ORDER.indexOf(b);
+			return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+		});
+
+		return { options, osList, error: null };
 	} catch (error) {
 		return {
 			options: [],
+			osList: [],
 			error: `Invalid "options" JSON: ${error instanceof Error ? error.message : String(error)}`,
 		};
 	}
@@ -45,7 +84,7 @@ export function MirrorSwitcherComponent(properties, children) {
 		);
 	}
 
-	const { options, error } = parseOptions(properties.options);
+	const { options, osList, error } = parseOptions(properties.options);
 	if (error) {
 		return createHiddenError(error);
 	}
@@ -62,8 +101,11 @@ export function MirrorSwitcherComponent(properties, children) {
 		options.findIndex((item) => item.label === defaultLabel),
 	);
 	const initialOption = options[defaultIndex] || options[0];
+	const initialOs = osList[0] || "";
+	const initialCode = (initialOs && initialOption.codes?.[initialOs]) || initialOption.code;
 	const safeTimeout = Number.isFinite(timeout) ? Math.max(1000, timeout) : 3500;
 	const optionsJson = JSON.stringify(options);
+	const osListJson = JSON.stringify(osList);
 
 	return h("section", { id: switcherId, class: "mirror-switcher-card not-prose", "data-mirror-switcher": "" }, [
 		h("style", `
@@ -189,6 +231,41 @@ export function MirrorSwitcherComponent(properties, children) {
 				color: var(--accent);
 				background: var(--accent-soft);
 			}
+			#${switcherId} .ms-actions {
+				display: inline-flex;
+				align-items: center;
+				gap: 0.45rem;
+				flex-wrap: wrap;
+				margin-left: auto;
+			}
+			#${switcherId} .ms-os-tabs {
+				display: inline-flex;
+				align-items: center;
+				gap: 0.15rem;
+				padding: 0.15rem;
+				border-radius: 0.5rem;
+				background: var(--bg-subtle);
+				border: 1px solid var(--border);
+			}
+			#${switcherId} .ms-os-tab {
+				border: 0;
+				border-radius: 0.36rem;
+				padding: 0.2rem 0.52rem;
+				background: transparent;
+				color: var(--ink-muted);
+				cursor: pointer;
+				transition: all 0.15s ease;
+				font: inherit;
+				font-size: 0.72rem;
+				font-weight: 600;
+			}
+			#${switcherId} .ms-os-tab:hover {
+				color: var(--ink);
+			}
+			#${switcherId} .ms-os-tab[data-active="true"] {
+				background: var(--accent-vivid);
+				color: #ffffff;
+			}
 			#${switcherId} .ms-codebody {
 				padding: 0.9rem 1rem;
 				overflow-x: auto;
@@ -269,10 +346,23 @@ export function MirrorSwitcherComponent(properties, children) {
 					h("span", { class: "ms-option-label" }, item.label),
 				]),
 			)),
-			h("button", { type: "button", class: "ms-copy", "data-ms-copy": "" }, "复制命令"),
+			h("div", { class: "ms-actions" }, [
+				osList.length > 0
+					? h("div", { class: "ms-os-tabs", role: "tablist", "aria-label": "操作系统切换" }, osList.map((osKey) =>
+						h("button", {
+							type: "button",
+							class: "ms-os-tab",
+							"data-ms-os": osKey,
+							"data-active": String(osKey === initialOs),
+							"aria-pressed": String(osKey === initialOs),
+						}, OS_LABELS[osKey] || osKey),
+					))
+					: null,
+				h("button", { type: "button", class: "ms-copy", "data-ms-copy": "" }, "复制命令"),
+			].filter(Boolean)),
 		]),
 		h("div", { class: "ms-codebody", "data-ms-language": language }, [
-			h("pre", { class: "ms-code", "data-ms-code": "" }, initialOption.code),
+			h("pre", { class: "ms-code", "data-ms-code": "" }, initialCode),
 		]),
 		h("div", { class: "ms-footnote" }, [
 			h("span", { class: "ms-current-val", "data-ms-current-value": "" }, initialOption.value || ""),
@@ -285,15 +375,33 @@ export function MirrorSwitcherComponent(properties, children) {
 				root.dataset.bound = "true";
 
 				const options = ${optionsJson};
+				const osList = ${osListJson};
 				const timeout = ${safeTimeout};
 				const buttons = Array.from(root.querySelectorAll("[data-ms-option]"));
+				const osButtons = Array.from(root.querySelectorAll("[data-ms-os]"));
 				const summaryEl = root.querySelector("[data-ms-summary]");
 				const currentValueEl = root.querySelector("[data-ms-current-value]");
 				const codeNode = root.querySelector("[data-ms-code]");
 				const copyButton = root.querySelector("[data-ms-copy]");
 				let activeIndex = ${defaultIndex};
+				let activeOs = ${JSON.stringify(initialOs)};
 				let okCount = 0;
 				let errorCount = 0;
+
+				const detectBrowserOs = () => {
+					const raw = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "").toLowerCase();
+					if (raw.includes("win")) return "windows";
+					if (raw.includes("mac") && !raw.includes("iphone") && !raw.includes("ipad")) return "macos";
+					return "linux";
+				};
+
+				const getActiveCode = (option) => {
+					if (!option) return "";
+					if (activeOs && option.codes && option.codes[activeOs]) {
+						return option.codes[activeOs];
+					}
+					return option.code || "";
+				};
 
 				const escapeHtml = (input) =>
 					String(input)
@@ -335,10 +443,24 @@ export function MirrorSwitcherComponent(properties, children) {
 						button.dataset.active = String(isActive);
 						button.setAttribute("aria-pressed", String(isActive));
 					}
+					for (const osBtn of osButtons) {
+						const isOsActive = osBtn.dataset.msOs === activeOs;
+						osBtn.dataset.active = String(isOsActive);
+						osBtn.setAttribute("aria-pressed", String(isOsActive));
+					}
 					const current = options[index];
 					if (!current) return;
 					if (currentValueEl) currentValueEl.textContent = current.value || "";
-					renderCodeBlock(current.code);
+					renderCodeBlock(getActiveCode(current));
+				};
+
+				const setActiveOs = (osKey, broadcast = false) => {
+					if (!osList.includes(osKey)) return;
+					activeOs = osKey;
+					renderActive(activeIndex);
+					if (broadcast) {
+						window.dispatchEvent(new CustomEvent("blog-os-change", { detail: { os: osKey, source: "${switcherId}" } }));
+					}
 				};
 
 				const updateSummary = () => {
@@ -374,9 +496,27 @@ export function MirrorSwitcherComponent(properties, children) {
 					button.addEventListener("click", () => renderActive(Number(button.dataset.index || 0)));
 				}
 
+				for (const osBtn of osButtons) {
+					osBtn.addEventListener("click", () => setActiveOs(osBtn.dataset.msOs || "", true));
+				}
+
+				if (osList.length > 0) {
+					const detected = detectBrowserOs();
+					if (osList.includes(detected)) {
+						activeOs = detected;
+					}
+					window.addEventListener("blog-os-change", (event) => {
+						const detail = event?.detail;
+						if (!detail || detail.source === "${switcherId}") return;
+						if (osList.includes(detail.os)) {
+							setActiveOs(detail.os, false);
+						}
+					});
+				}
+
 				if (copyButton) {
 					copyButton.addEventListener("click", async () => {
-						const text = options[activeIndex]?.code || "";
+						const text = getActiveCode(options[activeIndex]);
 						if (!text) return;
 						try {
 							await navigator.clipboard.writeText(text);
