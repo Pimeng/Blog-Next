@@ -51,12 +51,6 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 				icon: "fa7-brands:github",
 			},
 			{
-				name: "Gitee",
-				url: "https://gitee.com/Pimeng",
-				external: true,
-				icon: "fa7-brands:gitee",
-			},
-			{
 				name: "QQ联系我",
 				url: "https://qm.qq.com/cgi-bin/qm/qr?k=hsFXJNxXDUkOKvBdb_cQWN0FoPJI2mvZ&s=1",
 				external: true,
