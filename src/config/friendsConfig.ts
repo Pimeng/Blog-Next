@@ -41,7 +41,7 @@ export const friendsConfig: FriendLink[] = [
     enabled: true,
   },
   {
-    title: "Chongxi の咖啡屋",
+    title: "Chongxi の 咖啡屋",
     imgurl: "https://xice.cx/images/14.webp",
     desc: "Lose yourself to find yourself",
     siteurl: "//xice.cx",

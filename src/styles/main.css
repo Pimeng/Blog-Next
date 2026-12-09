@@ -17,13 +17,6 @@
 		Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
-/* Typed CSS property for smooth Bloom radial theme transition */
-@property --tea-theme-r {
-	syntax: "<length>";
-	initial-value: 0px;
-	inherits: false;
-}
-
 /* ============================================================================
  * 皮梦 の 茶馆 — Derived Palette from #ee7c37 (Persimmon + Amber + Sage + Slate + Rose)
  * ========================================================================== */
@@ -382,6 +375,17 @@ body {
  * Motion System: Route Transitions, Reveals, Accordions & Dropdowns
  * ========================================================================== */
 
+@keyframes teaFriendsIn {
+	from {
+		opacity: 0;
+		transform: scale(0.965);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
 @keyframes teaPaneIn {
 	from {
 		opacity: 0;
@@ -476,6 +480,15 @@ html:not([data-tea-theme-transition])::view-transition-new(tea-main-pane) {
 	animation: teaPaneIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Dedicated GPU scale-in for fullscreen /friends/ cosmos (avoids 3-col -> fullscreen morph jank) */
+html:not([data-tea-theme-transition])::view-transition-old(tea-friends-pane) {
+	animation: teaPaneOut 0.16s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+html:not([data-tea-theme-transition])::view-transition-new(tea-friends-pane) {
+	animation: teaFriendsIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 html:not([data-tea-theme-transition])::view-transition-old(tea-right-pane) {
 	animation: teaPaneOut 0.16s ease both;
 }
@@ -485,20 +498,23 @@ html:not([data-tea-theme-transition])::view-transition-new(tea-right-pane) {
 }
 
 /* ============================================================================
- * Miyuki-Style Feathered Bloom Theme Toggle View Transition
+ * GPU-Composited Circular Clip-Path Theme Toggle View Transition
  * ========================================================================== */
 
-@keyframes teaThemeBloom {
-	from {
-		--tea-theme-r: 0px;
-	}
-	to {
-		--tea-theme-r: var(--tea-theme-end-r, 2400px);
-	}
+/* Temporarily flatten Astro route transition scopes into root so the circle sweeps across the entire page */
+html[data-tea-theme-transition] [data-astro-transition-scope] {
+	view-transition-name: none !important;
+}
+
+/* Freeze per-element color transitions during snapshot capture so hundreds of DOM transitions don't fight the GPU circle (keep the toggle icon morph intact) */
+html[data-tea-theme-transition] *:not(#tea-theme-toggle):not(#tea-theme-toggle *),
+html[data-tea-theme-transition] *:not(#tea-theme-toggle):not(#tea-theme-toggle *)::before,
+html[data-tea-theme-transition] *:not(#tea-theme-toggle):not(#tea-theme-toggle *)::after {
+	transition: none !important;
 }
 
 html[data-tea-theme-transition]::view-transition-group(root) {
-	animation-duration: 0.56s;
+	animation: none;
 }
 
 html[data-tea-theme-transition]::view-transition-old(root),
@@ -513,17 +529,6 @@ html[data-tea-theme-transition]::view-transition-old(root) {
 
 html[data-tea-theme-transition]::view-transition-new(root) {
 	z-index: 2;
-	-webkit-mask-image: radial-gradient(
-		circle at var(--tea-theme-x, 90%) var(--tea-theme-y, 32px),
-		#000 calc(var(--tea-theme-r) - var(--tea-theme-feather, 140px)),
-		transparent var(--tea-theme-r)
-	);
-	mask-image: radial-gradient(
-		circle at var(--tea-theme-x, 90%) var(--tea-theme-y, 32px),
-		#000 calc(var(--tea-theme-r) - var(--tea-theme-feather, 140px)),
-		transparent var(--tea-theme-r)
-	);
-	animation: teaThemeBloom 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Keep the clicked theme button crisp above the sweeping root bloom */

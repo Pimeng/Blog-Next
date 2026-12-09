@@ -28,6 +28,16 @@
 	interface DriftState {
 		x: number;
 		y: number;
+		vx: number;
+		vy: number;
+		mass: number;
+		// Independent X / Y virtual null-object lag offsets & velocities (AE Separate-Dimensions feel)
+		nullX: number;
+		nullY: number;
+		nullVx: number;
+		nullVy: number;
+		tiltX: number;
+		tiltY: number;
 		heading: number;
 		speed: number;
 		wanderFreq: number;
@@ -74,6 +84,7 @@
 		twinkleSpeed: number;
 		twinklePhase: number;
 		color: string;
+		lightColor: string;
 	}
 
 	interface ShootingStar {
@@ -94,11 +105,11 @@
 		opacity: number;
 	}
 
-	// Exact matched card aspect ratio (340x205 = 1.6585:1)
-	// Drifting card uses native 340x205 (scale ~0.59-0.81 at 100% zoom -> zero downscale aliasing)
+	// Exact matched card aspect ratio (340x168 = 2.0238:1)
+	// Drifting card uses native 340x168 (scale ~0.59-0.81 at 100% zoom -> zero downscale aliasing)
 	// Picked-up 3D card sizes natively to exact viewport pixels (scale=1.0 when open, no will-change lock -> razor-sharp!)
 	const DRIFT_CARD_W = 340;
-	const DRIFT_CARD_H = 205;
+	const DRIFT_CARD_H = 168;
 	const CARD_ASPECT = DRIFT_CARD_W / DRIFT_CARD_H;
 	const DRIFT_BASE_SCALE = 0.82; // ~279px wide at depth=1.0, zoom=1.0 (scale 0.65-0.87 -> ultra-crisp!)
 	const MIN_ZOOM = 0.55;
@@ -178,8 +189,13 @@
 		return `https://${siteurl}`;
 	}
 
-	function padSerial(idx: number): string {
-		return String(idx + 1).padStart(2, "0");
+	function isLatinOnly(text?: string): boolean {
+		if (!text) return false;
+		const trimmed = text.trim();
+		return (
+			/[A-Za-z]/.test(trimmed) &&
+			!/[\u3000-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]/.test(trimmed)
+		);
 	}
 
 	function getTitleFontEm(rawTitle: string): string {
@@ -242,6 +258,7 @@
 	let selectedTag = "all";
 	let viewMode: "cosmos" | "grid" = "cosmos";
 	let paused = false;
+	let isDarkTheme = true;
 	let hoveredIndex: number | null = null;
 	let prefersReducedMotion = false;
 
@@ -316,6 +333,13 @@
 
 	let camX = 0;
 	let camY = 0;
+	// Indirect virtual joystick / null-object rig targets (X & Y decoupled)
+	let camTargetX = 0;
+	let camTargetY = 0;
+	let camVelX = 0;
+	let camVelY = 0;
+	let camRigAx = 0;
+	let camRigAy = 0;
 	let camVx = 0;
 	let camVy = 0;
 	let camZoom = 1;
@@ -537,8 +561,12 @@
 		const ox = anchorX - stageW / 2;
 		const oy = anchorY - stageH / 2;
 		// Keep the world point directly under (anchorX, anchorY) fixed on screen
-		camX += ox / oldZ - ox / clamped;
-		camY += oy / oldZ - oy / clamped;
+		const shiftX = ox / oldZ - ox / clamped;
+		const shiftY = oy / oldZ - oy / clamped;
+		camX += shiftX;
+		camY += shiftY;
+		camTargetX += shiftX;
+		camTargetY += shiftY;
 		camZoom = clamped;
 	}
 
@@ -556,6 +584,7 @@
 	}
 
 	function selectTag(tag: string) {
+		settleEntranceNow();
 		const isSameTag = selectedTag === tag;
 		selectedTag = tag;
 		camFocusTarget = null;
@@ -716,6 +745,12 @@
 					const angle = Math.atan2(curDy, curDx);
 					d.x = posMod(centerX + Math.cos(angle) * edgeRadiusX * 1.12, worldW);
 					d.y = posMod(centerY + Math.sin(angle) * edgeRadiusY * 1.12, worldH);
+					d.vx = 0;
+					d.vy = 0;
+					d.nullX = 0;
+					d.nullY = 0;
+					d.nullVx = 0;
+					d.nullVy = 0;
 				}
 
 				d.blastVx = 0;
@@ -763,6 +798,13 @@
 			"#cbe8ff",
 			"#c6f2e8",
 		];
+		const lightStarColors = [
+			"#c26a2a",
+			"#4a7599",
+			"#2e8571",
+			"#b58428",
+			"#8a7a6c",
+		];
 		stars = Array.from({ length: count }, (_, i) => {
 			const depth = 0.2 + Math.random() * 0.85;
 			return {
@@ -774,6 +816,7 @@
 				twinkleSpeed: 0.55 + Math.random() * 1.8,
 				twinklePhase: Math.random() * Math.PI * 2,
 				color: starColors[i % starColors.length],
+				lightColor: lightStarColors[i % lightStarColors.length],
 			};
 		});
 	}
@@ -799,6 +842,12 @@
 
 		camX = worldW / 2;
 		camY = worldH / 2;
+		camTargetX = camX;
+		camTargetY = camY;
+		camVelX = 0;
+		camVelY = 0;
+		camRigAx = 0;
+		camRigAy = 0;
 		camVx = 0;
 		camVy = 0;
 		camZoom = 1;
@@ -809,7 +858,7 @@
 
 		const placed: Array<{ x: number; y: number }> = [];
 		const baseSepX = 200;
-		const baseSepY = 128;
+		const baseSepY = 108;
 
 		driftStates = friends.map((friend, i) => {
 			let px = rand() * worldW;
@@ -843,6 +892,7 @@
 			const baseOpacity = 0.87 + ((depth - 0.8) / 0.26) * 0.13;
 			const heading = rand() * Math.PI * 2;
 			const speed = (10 + rand() * 14) * depth;
+			const mass = clamp(1.36 - depth * 0.42 + (rand() - 0.5) * 0.16, 0.76, 1.28);
 			const tilt = (rand() - 0.5) * 16;
 			const tiltPhase = rand() * Math.PI * 2;
 			const accentObj = getFriendAccent(friend, i);
@@ -850,6 +900,15 @@
 			return {
 				x: px,
 				y: py,
+				vx: Math.cos(heading) * speed,
+				vy: Math.sin(heading) * speed,
+				mass,
+				nullX: 0,
+				nullY: 0,
+				nullVx: 0,
+				nullVy: 0,
+				tiltX: 0,
+				tiltY: 0,
 				heading,
 				speed,
 				wanderFreq: 0.16 + rand() * 0.24,
@@ -860,7 +919,7 @@
 				baseOpacity,
 				zOrder: Math.round(depth * 10),
 				driftTime: 0,
-				resumeRamp: 1,
+				resumeRamp: 0,
 				renderTilt: tilt + Math.sin(tiltPhase) * 2.1,
 				blastVx: 0,
 				blastVy: 0,
@@ -1696,11 +1755,18 @@
 		// Reset camera cleanly & switch straight to cosmos at the exact explosion frame
 		camX = worldW / 2;
 		camY = worldH / 2;
+		camTargetX = camX;
+		camTargetY = camY;
+		camVelX = 0;
+		camVelY = 0;
+		camRigAx = 0;
+		camRigAy = 0;
 		camVx = 0;
 		camVy = 0;
 		camZoom = 1;
 		camZoomTarget = 1;
 		camFocusTarget = null;
+		tagRecallTargets.clear();
 		paused = false;
 		viewMode = "cosmos";
 
@@ -1710,6 +1776,12 @@
 		for (let i = 0; i < driftStates.length; i++) {
 			const d = driftStates[i];
 			const g = gridRects.get(i);
+			d.nullX = 0;
+			d.nullY = 0;
+			d.nullVx = 0;
+			d.nullVy = 0;
+			d.tiltX = 0;
+			d.tiltY = 0;
 			if (g) {
 				d.x = posMod(camX + (g.cx - epiX), worldW);
 				d.y = posMod(camY + (g.cy - epiY), worldH);
@@ -1719,12 +1791,14 @@
 				const baseAngle =
 					dist < 36 ? i * 2.39996 + 0.4 : Math.atan2(ry, rx);
 				const angle = baseAngle + (Math.random() - 0.5) * 0.42;
-				// Closer cards receive stronger TNT impulse so everything scatters organically across the sky
+				// Closer & lighter cards receive stronger TNT impulse (F = ma)
 				const proxBoost = clamp(1 - dist / Math.max(360, fxW * 0.55), 0.15, 1);
-				const blastSpeed = 380 + proxBoost * 460 + Math.random() * 140;
+				const blastSpeed = (380 + proxBoost * 460 + Math.random() * 140) / d.mass;
 
-				d.blastVx = Math.cos(angle) * blastSpeed;
-				d.blastVy = Math.sin(angle) * blastSpeed;
+				d.vx = Math.cos(angle) * blastSpeed;
+				d.vy = Math.sin(angle) * blastSpeed;
+				d.blastVx = d.vx;
+				d.blastVy = d.vy;
 				d.blastSpin = (Math.random() < 0.5 ? -1 : 1) * (55 + Math.random() * 75);
 				d.blastScaleRatio = clamp(
 					g.w / Math.max(1, DRIFT_CARD_W * DRIFT_BASE_SCALE * d.depth),
@@ -1740,8 +1814,11 @@
 				const ringR = 110 + (i % 5) * 38;
 				d.x = posMod(camX + Math.cos(ang) * ringR, worldW);
 				d.y = posMod(camY + Math.sin(ang) * ringR, worldH);
-				d.blastVx = Math.cos(ang) * (280 + (i % 4) * 70);
-				d.blastVy = Math.sin(ang) * (280 + (i % 4) * 70);
+				const blastSpeed = (280 + (i % 4) * 70) / d.mass;
+				d.vx = Math.cos(ang) * blastSpeed;
+				d.vy = Math.sin(ang) * blastSpeed;
+				d.blastVx = d.vx;
+				d.blastVy = d.vy;
 				d.blastSpin = (Math.random() - 0.5) * 60;
 				d.blastScaleRatio = 1;
 				d.heading = ang;
@@ -1765,6 +1842,7 @@
 	}
 
 	function toggleViewMode() {
+		settleEntranceNow();
 		if (tntPhase === "priming" || isGathering) return;
 		if (pickedIndex !== null) {
 			pickedIndex = null;
@@ -1794,8 +1872,9 @@
 			const d = driftStates[i];
 			const dx = wrapDelta(d.x - camX, worldW);
 			const dy = wrapDelta(d.y - camY, worldH);
-			const sx = stageW / 2 + dx * camZoom;
-			const sy = stageH / 2 + dy * camZoom;
+			// Apply per-card decoupled X / Y inertial null-object lag offset
+			const sx = stageW / 2 + (dx + d.nullX) * camZoom;
+			const sy = stageH / 2 + (dy + d.nullY) * camZoom;
 
 			// Off-screen culling: hide cards completely outside viewport to skip GPU layer compositing
 			const offscreen =
@@ -1825,7 +1904,11 @@
 			if (el.style.visibility !== "visible") {
 				el.style.visibility = "visible";
 			}
-			el.style.transform = `translate3d(${(sx - halfW).toFixed(1)}px, ${(sy - halfH).toFixed(1)}px, 0) scale(${scale.toFixed(4)}) rotate(${d.renderTilt.toFixed(2)}deg)`;
+			const has3dTilt =
+				!isMobile && (Math.abs(d.tiltX) > 0.08 || Math.abs(d.tiltY) > 0.08);
+			el.style.transform = has3dTilt
+				? `translate3d(${(sx - halfW).toFixed(1)}px, ${(sy - halfH).toFixed(1)}px, 0) perspective(920px) rotateX(${d.tiltX.toFixed(2)}deg) rotateY(${d.tiltY.toFixed(2)}deg) scale(${scale.toFixed(4)}) rotate(${d.renderTilt.toFixed(2)}deg)`
+				: `translate3d(${(sx - halfW).toFixed(1)}px, ${(sy - halfH).toFixed(1)}px, 0) scale(${scale.toFixed(4)}) rotate(${d.renderTilt.toFixed(2)}deg)`;
 			el.style.opacity = (cardBaseOp * seamFade).toFixed(3);
 			el.style.pointerEvents = !matched || seamFade < 0.08 ? "none" : "";
 		}
@@ -1852,8 +1935,9 @@
 				: 0.55 + 0.45 * Math.sin(nowSec * s.twinkleSpeed + s.twinklePhase);
 			const sr = s.r * (0.85 + camZoom * 0.15);
 
-			ctx.globalAlpha = Math.min(1, s.alpha * tw);
-			ctx.fillStyle = s.color;
+			const starAlphaScale = isDarkTheme ? 1 : 0.62;
+			ctx.globalAlpha = Math.min(1, s.alpha * tw * starAlphaScale);
+			ctx.fillStyle = isDarkTheme ? s.color : s.lightColor;
 			// Fast fillRect for sub-1.35px stars avoids expensive per-star path tessellation on mobile GPUs
 			if (sr < 1.35 || isMobile) {
 				const d = sr * 1.85;
@@ -1865,7 +1949,7 @@
 			}
 
 			if (!isMobile && sr > 1.45 && tw > 0.82) {
-				ctx.globalAlpha = 0.25 * tw;
+				ctx.globalAlpha = (isDarkTheme ? 0.25 : 0.22) * tw;
 				ctx.fillRect(px - sr * 2.4, py - 0.35, sr * 4.8, 0.7);
 				ctx.fillRect(px - 0.35, py - sr * 2.4, 0.7, sr * 4.8);
 			}
@@ -1909,9 +1993,15 @@
 			const ty = m.y - (m.vy / speedMag) * m.len;
 
 			const grad = ctx.createLinearGradient(m.x, m.y, tx, ty);
-			grad.addColorStop(0, `rgba(255, 244, 232, ${0.85 * fade})`);
-			grad.addColorStop(0.35, `rgba(238, 124, 55, ${0.42 * fade})`);
-			grad.addColorStop(1, "rgba(238, 124, 55, 0)");
+			if (isDarkTheme) {
+				grad.addColorStop(0, `rgba(255, 244, 232, ${0.85 * fade})`);
+				grad.addColorStop(0.35, `rgba(238, 124, 55, ${0.42 * fade})`);
+				grad.addColorStop(1, "rgba(238, 124, 55, 0)");
+			} else {
+				grad.addColorStop(0, `rgba(217, 108, 39, ${0.65 * fade})`);
+				grad.addColorStop(0.4, `rgba(184, 121, 20, ${0.28 * fade})`);
+				grad.addColorStop(1, "rgba(184, 121, 20, 0)");
+			}
 
 			ctx.globalAlpha = 1;
 			ctx.strokeStyle = grad;
@@ -1951,39 +2041,77 @@
 			}
 		}
 
-		// Camera smooth inertial glide or tag-focus glide
-		if (viewMode === "cosmos" && pickedIndex === null && !isPanningSky && !isPinching) {
-			if (camFocusTarget) {
-				if (camFocusTarget.cardIndex !== undefined) {
-					const tracked = driftStates[camFocusTarget.cardIndex];
-					if (tracked) {
-						const hudOffsetY = (stageH * 0.04) / Math.max(camZoom, 0.5);
-						camFocusTarget.x = camX + wrapDelta(tracked.x - camX, worldW);
-						camFocusTarget.y = camY + wrapDelta(tracked.y - camY, worldH) - hudOffsetY;
+		// Indirect X / Y Decoupled Camera Rig (Virtual Joystick -> Critically-Damped 2nd-Order Spring)
+		const physDt = Math.min(dt, 0.033);
+		if (viewMode === "cosmos" && pickedIndex === null && !isPinching) {
+			if (!isPanningSky) {
+				if (camFocusTarget) {
+					if (camFocusTarget.cardIndex !== undefined) {
+						const tracked = driftStates[camFocusTarget.cardIndex];
+						if (tracked) {
+							const hudOffsetY = (stageH * 0.04) / Math.max(camZoom, 0.5);
+							camFocusTarget.x = camX + wrapDelta(tracked.x - camX, worldW);
+							camFocusTarget.y = camY + wrapDelta(tracked.y - camY, worldH) - hudOffsetY;
+						}
 					}
+					camTargetX = camFocusTarget.x;
+					camTargetY = camFocusTarget.y;
+					if (
+						Math.hypot(camTargetX - camX, camTargetY - camY) < 1.2 &&
+						Math.hypot(camVelX, camVelY) < 12
+					) {
+						camFocusTarget = null;
+					}
+				} else if (Math.abs(camVx) > 1.5 || Math.abs(camVy) > 1.5) {
+					camTargetX += camVx * physDt;
+					camTargetY += camVy * physDt;
+					const throwDecay = Math.exp(-physDt * 3.6);
+					camVx *= throwDecay;
+					camVy *= throwDecay;
+				} else {
+					camVx = 0;
+					camVy = 0;
 				}
-				const dx = camFocusTarget.x - camX;
-				const dy = camFocusTarget.y - camY;
-				const k = 1 - Math.exp(-dt * 7.5);
-				camX += dx * k;
-				camY += dy * k;
-				cameraMoved = true;
-				if (Math.hypot(dx, dy) < 1.2) {
-					camX = camFocusTarget.x;
-					camY = camFocusTarget.y;
-					camFocusTarget = null;
-				}
-			} else if (Math.abs(camVx) > 1.5 || Math.abs(camVy) > 1.5) {
-				camX += camVx * dt;
-				camY += camVy * dt;
-				const decay = Math.exp(-dt * 4.0);
-				camVx *= decay;
-				camVy *= decay;
+			}
+
+			// Independent X & Y spring-damper pursuit of the invisible virtual target
+			const camErrX = camTargetX - camX;
+			const camErrY = camTargetY - camY;
+			if (
+				Math.abs(camErrX) > 0.06 ||
+				Math.abs(camErrY) > 0.06 ||
+				Math.abs(camVelX) > 0.6 ||
+				Math.abs(camVelY) > 0.6
+			) {
+				const omega = isPanningSky ? 21.5 : camFocusTarget ? 10.5 : 14.0;
+				const zeta = 0.96;
+				const ax = omega * omega * camErrX - 2 * zeta * omega * camVelX;
+				const ay = omega * omega * camErrY - 2 * zeta * omega * camVelY;
+
+				camVelX += ax * physDt;
+				camVelY += ay * physDt;
+				camX += camVelX * physDt;
+				camY += camVelY * physDt;
+
+				// Smooth rig acceleration exposed to every card's X/Y inertial null layer
+				const accelBlend = 1 - Math.exp(-physDt * 18);
+				camRigAx += (clamp(ax, -9500, 9500) - camRigAx) * accelBlend;
+				camRigAy += (clamp(ay, -9500, 9500) - camRigAy) * accelBlend;
 				cameraMoved = true;
 			} else {
-				camVx = 0;
-				camVy = 0;
+				camX = camTargetX;
+				camY = camTargetY;
+				camVelX = 0;
+				camVelY = 0;
+				const zeroBlend = Math.exp(-physDt * 14);
+				camRigAx *= zeroBlend;
+				camRigAy *= zeroBlend;
+				if (Math.abs(camRigAx) < 1) camRigAx = 0;
+				if (Math.abs(camRigAy) < 1) camRigAy = 0;
 			}
+		} else {
+			camRigAx *= Math.exp(-physDt * 14);
+			camRigAy *= Math.exp(-physDt * 14);
 		}
 
 		if (starCtx) {
@@ -2090,7 +2218,7 @@
 			}
 		}
 
-		// Organic 360° zero-gravity meandering drift + soft separation + smooth TNT blast scatter
+		// Unified Force-Accumulated Rigid-Body Drift + Per-Card Decoupled X/Y Inertial Nulls (Lag & 3D Tilt)
 		if (viewMode === "cosmos" && driftStates.length > 0 && !prefersReducedMotion) {
 			let changed = false;
 			const len = driftStates.length;
@@ -2098,101 +2226,180 @@
 			for (let i = 0; i < len; i++) {
 				const d = driftStates[i];
 				const recall = tagRecallTargets.get(i);
+				const cardPaused =
+					!recall &&
+					(paused ||
+						pickedIndex !== null ||
+						(!isPanningSky && !isPinching && hoveredIndex === i));
+
+				let fx = 0;
+				let fy = 0;
+
 				if (recall && pickedIndex === null) {
+					// 1) Tag-recall gravitational spring attraction + critical damping (continuous with momentum!)
 					const rdx = wrapDelta(recall.tx - d.x, worldW);
 					const rdy = wrapDelta(recall.ty - d.y, worldH);
 					const rdist = Math.hypot(rdx, rdy);
-					const rk = 1 - Math.exp(-dt * 5.6);
-					if (rdist < 1.5) {
+					const rspd = Math.hypot(d.vx, d.vy);
+					if (rdist < 2.2 && rspd < 18) {
 						d.x = posMod(recall.tx, worldW);
 						d.y = posMod(recall.ty, worldH);
+						d.vx *= 0.25;
+						d.vy *= 0.25;
 						d.resumeRamp = 0;
 						tagRecallTargets.delete(i);
 					} else {
-						d.x = posMod(d.x + rdx * rk, worldW);
-						d.y = posMod(d.y + rdy * rk, worldH);
-						d.heading = Math.atan2(rdy, rdx);
+						const pullK = 28 * d.mass;
+						const dampC = 9.8 * d.mass;
+						fx += rdx * pullK - d.vx * dampC;
+						fy += rdy * pullK - d.vy * dampC;
+						if (rdist > 14) {
+							d.heading = Math.atan2(rdy, rdx);
+						}
 					}
-					changed = true;
-					continue;
-				}
-				const cardPaused =
-					paused ||
-					pickedIndex !== null ||
-					(!isPanningSky && !isPinching && hoveredIndex === i);
-				if (cardPaused) {
+				} else if (!cardPaused) {
+					// 2) Organic zero-gravity meandering thrust (smooth force toward desired drift velocity)
+					if (d.resumeRamp < 1) {
+						d.resumeRamp = Math.min(1, d.resumeRamp + physDt / 0.35);
+					}
+					const ramp = d.resumeRamp * d.resumeRamp;
+					const dtEff = physDt * ramp;
+					d.driftTime += dtEff;
+
+					const steer =
+						Math.sin(d.driftTime * d.wanderFreq + d.wanderPhase) * 0.34 +
+						Math.cos(d.driftTime * d.wanderFreq * 0.53 + d.tiltPhase) * 0.22;
+					d.heading += steer * dtEff;
+
+					const desiredVx = Math.cos(d.heading) * d.speed * ramp;
+					const desiredVy = Math.sin(d.heading) * d.speed * ramp;
+					const dragK = 3.1 * d.mass;
+					fx += (desiredVx - d.vx) * dragK;
+					fy += (desiredVy - d.vy) * dragK;
+				} else {
 					d.resumeRamp = 0;
-					continue;
+					// Smoothly brake residual velocity when hovered or paused
+					const brakeK = 8.5 * d.mass;
+					fx -= d.vx * brakeK;
+					fy -= d.vy * brakeK;
 				}
 
-				// Smooth velocity ramp-in after unpause / return / unhover + per-card driftTime (zero tilt snap!)
-				if (d.resumeRamp < 1) {
-					d.resumeRamp = Math.min(1, d.resumeRamp + dt / 0.35);
-				}
-				const dtEff = dt * d.resumeRamp * d.resumeRamp;
-				d.driftTime += dtEff;
-
-				const steer =
-					Math.sin(d.driftTime * d.wanderFreq + d.wanderPhase) * 0.34 +
-					Math.cos(d.driftTime * d.wanderFreq * 0.53 + d.tiltPhase) * 0.22;
-				d.heading += steer * dtEff;
-
-				let vx = Math.cos(d.heading) * d.speed;
-				let vy = Math.sin(d.heading) * d.speed;
-
-				const blastSpeed = Math.hypot(d.blastVx, d.blastVy);
-				const sepWeight = clamp(1 - blastSpeed / 160, 0, 1);
-
-				if (sepWeight > 0.02) {
+				// 3) Soft inter-card repulsion force (unified for both drift & gentle separation during recall)
+				const curSpeed = Math.hypot(d.vx, d.vy);
+				const sepWeight = clamp(1 - curSpeed / 260, 0, 1) * (recall ? 0.42 : 1);
+				if (sepWeight > 0.02 && (!cardPaused || curSpeed > 2)) {
 					for (let j = 0; j < len; j++) {
 						if (i === j) continue;
 						const o = driftStates[j];
 						const dx = wrapDelta(d.x - o.x, worldW);
 						const dy = wrapDelta(d.y - o.y, worldH);
-						const nx = dx / 195;
-						const ny = dy / 124;
+						const nx = dx / 210;
+						const ny = dy / 112;
 						const d2 = nx * nx + ny * ny;
 						if (d2 > 0.0001 && d2 < 1) {
 							const dist = Math.sqrt(d2);
-							const push = (1 - dist) * 20 * sepWeight;
-							vx += (nx / dist) * push;
-							vy += (ny / dist) * push;
+							const push = (1 - dist) * 78 * sepWeight * d.mass;
+							fx += (nx / dist) * push;
+							fy += (ny / dist) * push;
 						}
 					}
 				}
 
-				if (blastSpeed > 0.5) {
-					vx += d.blastVx;
-					vy += d.blastVy;
-					const bDecay = Math.exp(-dt * 3.15);
-					d.blastVx *= bDecay;
-					d.blastVy *= bDecay;
-				} else if (d.blastVx !== 0 || d.blastVy !== 0) {
-					d.blastVx = 0;
-					d.blastVy = 0;
+				// Integrate card translational forces (F = m * a)
+				const axCard = fx / d.mass;
+				const ayCard = fy / d.mass;
+				d.vx += axCard * physDt;
+				d.vy += ayCard * physDt;
+
+				if (cardPaused && Math.hypot(d.vx, d.vy) < 0.35) {
+					d.vx = 0;
+					d.vy = 0;
 				}
 
+				if (d.vx !== 0 || d.vy !== 0) {
+					d.x = posMod(d.x + d.vx * physDt, worldW);
+					d.y = posMod(d.y + d.vy * physDt, worldH);
+					changed = true;
+				}
+
+				// Keep legacy blastScaleRatio easing smooth after TNT launch
 				if (Math.abs(d.blastScaleRatio - 1) > 0.001) {
-					d.blastScaleRatio = 1 + (d.blastScaleRatio - 1) * Math.exp(-dt * 6.2);
+					d.blastScaleRatio = 1 + (d.blastScaleRatio - 1) * Math.exp(-physDt * 6.2);
+					changed = true;
 				} else {
 					d.blastScaleRatio = 1;
 				}
 
-				d.x = posMod(d.x + vx * dtEff, worldW);
-				d.y = posMod(d.y + vy * dtEff, worldH);
+				// 4) Independent X & Y Virtual Null Objects (Inertial Lag + Weighty 3D Micro-Tilt)
+				// Driven by camera joystick acceleration (-camRigA * mass) + subtle own impulse
+				const inertDriveX = clamp(
+					(-camRigAx * 0.011 * d.mass) + clamp(axCard * 0.003, -240, 240),
+					-2200,
+					2200,
+				);
+				const inertDriveY = clamp(
+					(-camRigAy * 0.011 * d.mass) + clamp(ayCard * 0.003, -240, 240),
+					-2200,
+					2200,
+				);
+				const nullK = 108 / Math.sqrt(d.mass);
+				const nullC = 15.8;
+				const nullAx = nullK * (0 - d.nullX) - nullC * d.nullVx + inertDriveX;
+				const nullAy = nullK * (0 - d.nullY) - nullC * d.nullVy + inertDriveY;
+
+				if (
+					Math.abs(inertDriveX) > 2 ||
+					Math.abs(inertDriveY) > 2 ||
+					Math.abs(d.nullX) > 0.04 ||
+					Math.abs(d.nullY) > 0.04 ||
+					Math.abs(d.nullVx) > 0.25 ||
+					Math.abs(d.nullVy) > 0.25
+				) {
+					d.nullVx += nullAx * physDt;
+					d.nullVy += nullAy * physDt;
+					d.nullX = clamp(d.nullX + d.nullVx * physDt, -38, 38);
+					d.nullY = clamp(d.nullY + d.nullVy * physDt, -38, 38);
+					changed = true;
+				} else {
+					d.nullX = 0;
+					d.nullY = 0;
+					d.nullVx = 0;
+					d.nullVy = 0;
+				}
+
+				// Map decoupled X / Y lag & surge velocity to subtle weightless 3D attitude
+				const targetTiltY = isMobile
+					? 0
+					: clamp(d.nullX * 0.34 + d.vx * 0.0085, -11.5, 11.5);
+				const targetTiltX = isMobile
+					? 0
+					: clamp(-d.nullY * 0.28 - d.vy * 0.007, -9.5, 9.5);
+				const tiltBlend = 1 - Math.exp(-physDt * 12);
+				if (
+					Math.abs(targetTiltX - d.tiltX) > 0.03 ||
+					Math.abs(targetTiltY - d.tiltY) > 0.03
+				) {
+					d.tiltX += (targetTiltX - d.tiltX) * tiltBlend;
+					d.tiltY += (targetTiltY - d.tiltY) * tiltBlend;
+					changed = true;
+				} else {
+					d.tiltX = targetTiltX;
+					d.tiltY = targetTiltY;
+				}
 
 				const targetTilt =
 					d.baseTilt +
-					Math.sin(d.driftTime * (d.wanderFreq * 1.4) + d.tiltPhase) * 2.1;
+					Math.sin(d.driftTime * (d.wanderFreq * 1.4) + d.tiltPhase) * 2.1 +
+					clamp(d.nullX * 0.09, -3.5, 3.5);
 				if (Math.abs(d.blastSpin) > 0.25 || Math.abs(targetTilt - d.renderTilt) > 0.08) {
-					d.renderTilt += d.blastSpin * dt;
-					d.blastSpin *= Math.exp(-dt * 4.4);
-					d.renderTilt += (targetTilt - d.renderTilt) * (1 - Math.exp(-dt * 2.8));
+					d.renderTilt += d.blastSpin * physDt;
+					d.blastSpin *= Math.exp(-physDt * 4.4);
+					d.renderTilt += (targetTilt - d.renderTilt) * (1 - Math.exp(-physDt * 3.2));
+					changed = true;
 				} else {
 					d.blastSpin = 0;
 					d.renderTilt = targetTilt;
 				}
-				changed = true;
 			}
 
 			if (changed || cameraMoved) {
@@ -2470,6 +2677,7 @@
 	}
 
 	function pickUpCard(index: number, sourceEl?: HTMLElement | null) {
+		settleEntranceNow();
 		camVx = 0;
 		camVy = 0;
 		camFocusTarget = null;
@@ -2586,6 +2794,7 @@
 	// Mouse Wheel Zoom (Desktop + Trackpad Pinch)
 	// =========================================================================
 	function handleSkyWheel(e: WheelEvent) {
+		settleEntranceNow();
 		if (viewMode !== "cosmos" || pickedIndex !== null || !stageEl) return;
 		e.preventDefault();
 
@@ -2622,6 +2831,7 @@
 	}
 
 	function handleSkyPointerDown(e: PointerEvent) {
+		settleEntranceNow();
 		if (viewMode !== "cosmos" || pickedIndex !== null) return;
 		if (e.pointerType === "mouse" && e.button !== 0) return;
 
@@ -2629,6 +2839,9 @@
 		camVx = 0;
 		camVy = 0;
 		camFocusTarget = null;
+		// Anchor virtual joystick smoothly to current camera position on grab
+		camTargetX = camX;
+		camTargetY = camY;
 
 		if (activePointers.size === 1) {
 			isSkyPointerDown = true;
@@ -2690,6 +2903,10 @@
 			const panDy = m.midY - lastPinchMidY;
 			camX -= panDx / camZoom;
 			camY -= panDy / camZoom;
+			camTargetX = camX;
+			camTargetY = camY;
+			camVelX = 0;
+			camVelY = 0;
 
 			// Zoom smoothly around current finger midpoint
 			const ratio = dist / Math.max(10, lastPinchDist);
@@ -2733,15 +2950,14 @@
 		panLastX = e.clientX;
 		panLastY = e.clientY;
 
-		// Scale camera movement by 1 / camZoom so dragged cosmos sticks 1:1 to cursor/finger at any zoom!
-		camX -= dx / camZoom;
-		camY -= dy / camZoom;
+		// Drive the invisible virtual joystick target (X & Y decoupled) rather than snapping camX/camY directly
+		camTargetX -= dx / camZoom;
+		camTargetY -= dy / camZoom;
 
 		const instVx = clamp(-dx / (dt * camZoom), -2200, 2200);
 		const instVy = clamp(-dy / (dt * camZoom), -2200, 2200);
 		camVx = camVx * 0.55 + instVx * 0.45;
 		camVy = camVy * 0.55 + instVy * 0.45;
-		applyDriftCardTransforms();
 	}
 
 	function handleSkyPointerUp(e: PointerEvent) {
@@ -3167,6 +3383,10 @@
 			) {
 				camX = d.x;
 				camY = d.y;
+				camTargetX = camX;
+				camTargetY = camY;
+				camVelX = 0;
+				camVelY = 0;
 			}
 			applyDriftCardTransforms();
 		}
@@ -3478,8 +3698,38 @@
 		}
 	}
 
+	let entranceSettled = false;
+	let entranceTimerId: number | null = null;
+	let isThemeTransitioning = false;
+	let themeTransitionTimerId: number | null = null;
+
+	function endThemeTransitionPause() {
+		if (themeTransitionTimerId !== null) {
+			window.clearTimeout(themeTransitionTimerId);
+			themeTransitionTimerId = null;
+		}
+		if (isThemeTransitioning) {
+			isThemeTransitioning = false;
+			resumeLoop();
+		}
+	}
+
+	function settleEntranceNow() {
+		if (entranceSettled) return;
+		entranceSettled = true;
+		if (entranceTimerId !== null) {
+			window.clearTimeout(entranceTimerId);
+			entranceTimerId = null;
+		}
+		resumeLoop();
+	}
+
 	function resumeLoop() {
 		if (rafId !== 0 || typeof requestAnimationFrame !== "function") return;
+		if (isThemeTransitioning) return;
+		if (!entranceSettled && tntPhase === "idle" && pickedIndex === null && !warpPortal) {
+			return;
+		}
 		if (!isDocumentVisible || (!isStageVisible && tntPhase === "idle" && pickedIndex === null)) {
 			return;
 		}
@@ -3538,7 +3788,10 @@
 			initStars(stageW, stageH);
 		}
 
-		syncFxCanvasSize();
+		// Allocate TNT fxCanvas lazily only when effects are active to keep page entry GPU-light
+		if (tntPhase !== "idle" || fxHasContent) {
+			syncFxCanvasSize();
+		}
 
 		if (driftStates.length === 0) {
 			initDriftStates(stageW, stageH);
@@ -3552,6 +3805,10 @@
 			cardPosY = openCenterY;
 			cardScale = 1;
 		}
+		// Render a single crisp static frame immediately for zero-jank View Transition snapshot
+		if (starCtx && !entranceSettled) {
+			drawStarfield(starCtx, performance.now() / 1000, 0);
+		}
 		if (viewMode === "cosmos") {
 			void svelteTick().then(() => applyDriftCardTransforms());
 		}
@@ -3559,6 +3816,37 @@
 
 	onMount(() => {
 		dnsPrefetchOrigins(friends.map((f) => resolveHref(f.siteurl)));
+
+		const syncTheme = () => {
+			const nextDark = document.documentElement.classList.contains("dark");
+			if (nextDark !== isDarkTheme) {
+				isDarkTheme = nextDark;
+				if (starCtx) {
+					drawStarfield(starCtx, performance.now() / 1000, 0);
+				}
+			}
+			// Pause 60fps rAF during the 460ms circular theme clip-path transition so GPU runs at full refresh rate
+			if (document.documentElement.hasAttribute("data-tea-theme-transition")) {
+				isThemeTransitioning = true;
+				if (rafId !== 0) {
+					cancelAnimationFrame(rafId);
+					rafId = 0;
+				}
+				if (themeTransitionTimerId !== null) {
+					window.clearTimeout(themeTransitionTimerId);
+				}
+				themeTransitionTimerId = window.setTimeout(endThemeTransitionPause, 760);
+			}
+		};
+		isDarkTheme = document.documentElement.classList.contains("dark");
+		const themeObserver = new MutationObserver(syncTheme);
+		themeObserver.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ["class"],
+		});
+		// Sync synchronously inside Layout's startViewTransition commit() BEFORE browser captures the new-theme snapshot
+		window.addEventListener("tea:theme-change", syncTheme);
+		window.addEventListener("tea:theme-transition-end", endThemeTransitionPause);
 
 		const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
 		prefersReducedMotion = mql.matches;
@@ -3590,7 +3878,11 @@
 			isDocumentVisible = !document.hidden;
 			if (isDocumentVisible) resumeLoop();
 		};
-		const onWindowResize = () => syncFxCanvasSize();
+		const onWindowResize = () => {
+			if (tntPhase !== "idle" || fxHasContent) {
+				syncFxCanvasSize();
+			}
+		};
 
 		const onPageShow = (event: PageTransitionEvent) => {
 			if (warpPortal && warpPortal.phase === "warping") {
@@ -3648,9 +3940,29 @@
 		window.addEventListener("resize", onWindowResize, { passive: true });
 		window.addEventListener("keydown", handleKeydown);
 		window.addEventListener("pageshow", onPageShow);
-		resumeLoop();
+
+		// Keep the initial View Transition scale-in purely GPU-composited on a static frame,
+		// then seamlessly ignite the 60fps physics & starfield loop right as the transition finishes.
+		if (warpPortal || prefersReducedMotion) {
+			settleEntranceNow();
+		} else {
+			entranceTimerId = window.setTimeout(() => {
+				settleEntranceNow();
+			}, 300);
+		}
 
 		return () => {
+			if (entranceTimerId !== null) {
+				window.clearTimeout(entranceTimerId);
+				entranceTimerId = null;
+			}
+			if (themeTransitionTimerId !== null) {
+				window.clearTimeout(themeTransitionTimerId);
+				themeTransitionTimerId = null;
+			}
+			themeObserver.disconnect();
+			window.removeEventListener("tea:theme-change", syncTheme);
+			window.removeEventListener("tea:theme-transition-end", endThemeTransitionPause);
 			mql.removeEventListener("change", onMql);
 			ro.disconnect();
 			io?.disconnect();
@@ -3727,11 +4039,11 @@
 	<!-- Top Floating HUD -->
 	<header class="relative z-20 tea-shell pt-5 pb-3 flex flex-wrap items-start justify-between gap-4 pointer-events-none">
 		<div class="pointer-events-auto space-y-2 max-w-xl">
-			<h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">
+			<h1 class="star-hud-title text-xl sm:text-2xl font-bold tracking-tight">
 				{title}
 			</h1>
 			{#if description}
-				<p class="text-xs sm:text-[0.82rem] text-white/60">
+				<p class="star-hud-desc text-xs sm:text-[0.82rem]">
 					{description}
 				</p>
 			{/if}
@@ -3872,18 +4184,7 @@
 						<span class="star-corner tr" aria-hidden="true"></span>
 						<span class="star-corner bl" aria-hidden="true"></span>
 
-						<!-- Clean Minimalist Business Card Front (em-scaled 340x205 crisp native layer) -->
-						<div class="star-card-top">
-							<div class="star-card-tags">
-								{#if friend.tags && friend.tags.length > 0}
-									{#each friend.tags as tag}
-										<span class="star-card-tag">{tag}</span>
-									{/each}
-								{/if}
-							</div>
-							<span class="star-card-serial">NO.{padSerial(idx)}</span>
-						</div>
-
+						<!-- Clean Minimalist Business Card Front (em-scaled 340x168 crisp native layer) -->
 						<div class="star-card-body">
 							<div class="star-card-avatar">
 								<img
@@ -3906,12 +4207,19 @@
 						</div>
 
 						<div class="star-card-footer">
-							<div class="min-w-0">
+							<div class="min-w-0 flex-1">
 								<div class="star-card-url-label">站点地址</div>
 								<div class="star-card-url truncate">
 									{formatHost(friend.siteurl)}
 								</div>
 							</div>
+							{#if friend.tags && friend.tags.length > 0}
+								<div class="star-card-tags star-card-tags-end">
+									{#each friend.tags as tag}
+										<span class="star-card-tag">{tag}</span>
+									{/each}
+								</div>
+							{/if}
 						</div>
 					</button>
 				{/if}
@@ -3947,17 +4255,6 @@
 							<span class="star-corner tr" aria-hidden="true"></span>
 							<span class="star-corner bl" aria-hidden="true"></span>
 
-							<div class="star-card-top">
-								<div class="star-card-tags">
-									{#if friend.tags && friend.tags.length > 0}
-										{#each friend.tags as tag}
-											<span class="star-card-tag">{tag}</span>
-										{/each}
-									{/if}
-								</div>
-								<span class="star-card-serial">NO.{padSerial(idx)}</span>
-							</div>
-
 							<div class="star-card-body">
 								<div class="star-card-avatar">
 									<img
@@ -3980,12 +4277,19 @@
 							</div>
 
 							<div class="star-card-footer">
-								<div class="min-w-0">
+								<div class="min-w-0 flex-1">
 									<div class="star-card-url-label">站点地址</div>
 									<div class="star-card-url truncate">
 										{formatHost(friend.siteurl)}
 									</div>
 								</div>
+								{#if friend.tags && friend.tags.length > 0}
+									<div class="star-card-tags star-card-tags-end">
+										{#each friend.tags as tag}
+											<span class="star-card-tag">{tag}</span>
+										{/each}
+									</div>
+								{/if}
 							</div>
 						</div>
 					</button>
@@ -4239,17 +4543,6 @@
 						<span class="star-corner tr" aria-hidden="true"></span>
 						<span class="star-corner bl" aria-hidden="true"></span>
 
-						<div class="star-card-top">
-							<div class="star-card-tags">
-								{#if pickedFriend.tags && pickedFriend.tags.length > 0}
-									{#each pickedFriend.tags as tag}
-										<span class="star-card-tag">{tag}</span>
-									{/each}
-								{/if}
-							</div>
-							<span class="star-card-serial">NO.{padSerial(pickedIndex)}</span>
-						</div>
-
 						<div class="star-card-body">
 							<div class="star-card-avatar">
 								<img
@@ -4270,37 +4563,51 @@
 						</div>
 
 						<div class="star-card-footer">
-							<div class="min-w-0">
+							<div class="min-w-0 flex-1">
 								<div class="star-card-url-label">站点地址</div>
 								<div class="star-card-url truncate">
 									{formatHost(pickedFriend.siteurl)}
 								</div>
 							</div>
 
-							<a
-								href={resolveHref(pickedFriend.siteurl)}
-								target="_blank"
-								rel="noopener noreferrer"
-								aria-label={`访问 ${pickedFriend.title}`}
-								title={`访问 ${pickedFriend.title}`}
-								data-visit-arrow
-								class="star-visit-arrow group/arrow"
-								class:is-arrow-entering={pickupPhase === "entering"}
-								class:is-arrow-closing={pickupPhase === "closing"}
-								on:click={(e) => pickedFriend && handleVisitClick(e, pickedFriend)}
-							>
-								<svg
-									class="star-visit-arrow-icon transition-transform duration-200 group-hover/arrow:translate-x-0.5 group-hover/arrow:-translate-y-0.5"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2.3"
-									stroke-linecap="round"
-									stroke-linejoin="round"
+							<div class="star-footer-right">
+								{#if pickedFriend.tags && pickedFriend.tags.length > 0}
+									<div
+										class="star-card-tags star-card-tags-end star-picked-tags"
+										class:is-tags-entering={pickupPhase === "entering"}
+										class:is-tags-closing={pickupPhase === "closing"}
+									>
+										{#each pickedFriend.tags as tag}
+											<span class="star-card-tag">{tag}</span>
+										{/each}
+									</div>
+								{/if}
+
+								<a
+									href={resolveHref(pickedFriend.siteurl)}
+									target="_blank"
+									rel="noopener noreferrer"
+									aria-label={`访问 ${pickedFriend.title}`}
+									title={`访问 ${pickedFriend.title}`}
+									data-visit-arrow
+									class="star-visit-arrow group/arrow"
+									class:is-arrow-entering={pickupPhase === "entering"}
+									class:is-arrow-closing={pickupPhase === "closing"}
+									on:click={(e) => pickedFriend && handleVisitClick(e, pickedFriend)}
 								>
-									<path d="M7 17L17 7M9 7h8v8" />
-								</svg>
-							</a>
+									<svg
+										class="star-visit-arrow-icon transition-transform duration-200 group-hover/arrow:translate-x-0.5 group-hover/arrow:-translate-y-0.5"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2.3"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+									>
+										<path d="M7 17L17 7M9 7h8v8" />
+									</svg>
+								</a>
+							</div>
 						</div>
 					</div>
 
@@ -4338,15 +4645,15 @@
 									{pickedFriend.title}
 								</span>
 							</div>
-							<span class="star-card-serial">
-								NO.{padSerial(pickedIndex)}
-							</span>
 						</div>
 
 						<!-- Centerpiece Description -->
 						<div class="star-back-body">
 							<div class="star-back-label">简介</div>
-							<p class="star-back-desc line-clamp-4">
+							<p
+								class="star-back-desc line-clamp-3"
+								class:is-latin-desc={isLatinOnly(pickedFriend.desc)}
+							>
 								{pickedFriend.desc || "这位茶友很神秘，还没有写下简介。"}
 							</p>
 						</div>
@@ -4707,10 +5014,10 @@
 		background: rgba(255, 255, 255, 0.12);
 	}
 
-	/* Shared Proportional Physical Business Card Surface (em-scaled across 340x205 & 816x492) */
+	/* Shared Proportional Physical Business Card Surface (em-scaled across 340x168 & 816x403) */
 	.star-card-surface {
 		border-radius: 1em;
-		padding: 1.2em 1.32em 1.08em;
+		padding: 1.02em 1.28em 0.94em;
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
@@ -4733,6 +5040,7 @@
 	.star-card-top {
 		position: relative;
 		z-index: 10;
+		min-height: 1.25em;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -4746,6 +5054,18 @@
 		gap: 0.35em;
 	}
 
+	.star-card-tags-end {
+		justify-content: flex-end;
+		flex-shrink: 0;
+	}
+
+	.star-footer-right {
+		display: flex;
+		align-items: center;
+		gap: 0.55em;
+		flex-shrink: 0;
+	}
+
 	.star-card-tag {
 		font-size: 0.62em;
 		line-height: 1.3;
@@ -4757,14 +5077,6 @@
 		font-weight: 600;
 	}
 
-	.star-card-serial {
-		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-		font-size: 0.66em;
-		color: rgba(255, 255, 255, 0.48);
-		letter-spacing: 0.08em;
-		flex-shrink: 0;
-	}
-
 	.star-card-body {
 		position: relative;
 		z-index: 10;
@@ -4773,7 +5085,7 @@
 		align-items: center;
 		gap: 0.9em;
 		min-width: 0;
-		padding: 0.35em 0;
+		padding: 0.15em 0 0.35em;
 	}
 
 	.star-card-avatar {
@@ -4801,13 +5113,14 @@
 	.star-card-footer {
 		position: relative;
 		z-index: 10;
-		min-height: 2.6em;
-		padding-top: 0.65em;
+		height: 2.6em;
+		flex-shrink: 0;
+		padding-top: 0.55em;
 		border-top: 1px solid rgba(255, 255, 255, 0.14);
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.7em;
+		gap: 0.65em;
 	}
 
 	.star-card-url-label {
@@ -4851,11 +5164,11 @@
 			inset 0 1px 0 rgba(255, 255, 255, 0.3);
 	}
 
-	/* Star-map Overview Grid Card: exact 340:205 ratio + 4cqi (= width/25) matches 3D picked card 1:1! */
+	/* Star-map Overview Grid Card: exact 340:168 ratio + 4cqi (= width/25) matches 3D picked card 1:1! */
 	.star-grid-slot {
 		display: block;
 		width: 100%;
-		aspect-ratio: 340 / 205;
+		aspect-ratio: 340 / 168;
 		container-type: inline-size;
 		cursor: pointer;
 	}
@@ -4960,6 +5273,11 @@
 		line-height: 1.55;
 		font-weight: 500;
 		color: rgba(255, 255, 255, 0.93);
+	}
+
+	.star-back-desc.is-latin-desc {
+		font-family: var(--font-display);
+		letter-spacing: 0.03em;
 	}
 
 	/* True 3D Interactive Card (no will-change lock so Blink rasterizes at full native DPR) */
@@ -5182,6 +5500,35 @@
 		100% {
 			opacity: 0;
 			transform: scale(0.76);
+		}
+	}
+
+	/* Synchronized tag slide to seamlessly bridge the 1.95em visit arrow + 0.55em gap on open/close */
+	.star-picked-tags.is-tags-entering {
+		animation: star-tags-in var(--glare-in-duration, 0.58s) cubic-bezier(0.22, 0.9, 0.25, 1) forwards;
+	}
+
+	.star-picked-tags.is-tags-closing {
+		animation: star-tags-out var(--glare-out-duration, 0.56s) cubic-bezier(0.22, 0.9, 0.25, 1) forwards;
+	}
+
+	@keyframes star-tags-in {
+		0%,
+		10% {
+			transform: translate3d(2.5em, 0, 0);
+		}
+		100% {
+			transform: translate3d(0, 0, 0);
+		}
+	}
+
+	@keyframes star-tags-out {
+		0% {
+			transform: translate3d(0, 0, 0);
+		}
+		82%,
+		100% {
+			transform: translate3d(2.5em, 0, 0);
 		}
 	}
 
@@ -5911,5 +6258,257 @@
 		.star-apply-body {
 			padding: 2.25rem;
 		}
+	}
+
+	/* HUD Title & Description Default (Dark) */
+	.star-hud-title {
+		color: #ffffff;
+	}
+
+	.star-hud-desc {
+		color: rgba(255, 255, 255, 0.6);
+	}
+
+	/* ============================================================================
+	 * Daylight Celestial Map Theme (Light Mode: html:not(.dark))
+	 * Warm Rice-Paper Sky + Watercolor Nebula + Frosted Ceramic Business Cards
+	 * ========================================================================== */
+	:global(html:not(.dark)) .star-cosmos {
+		background:
+			radial-gradient(ellipse 85% 58% at 50% 0%, #fffdf9 0%, #f6f0e8 54%, #ede5da 100%);
+	}
+
+	:global(html:not(.dark)) .star-nebula {
+		background-image:
+			radial-gradient(ellipse 32% 30% at 28% 32%, rgba(238, 124, 55, 0.14), transparent 72%),
+			radial-gradient(ellipse 30% 28% at 74% 30%, rgba(47, 150, 128, 0.12), transparent 72%),
+			radial-gradient(ellipse 36% 30% at 52% 74%, rgba(74, 130, 175, 0.12), transparent 75%);
+	}
+
+	:global(html:not(.dark)) .star-nebula-deep {
+		background-image:
+			radial-gradient(ellipse 26% 24% at 68% 62%, rgba(217, 149, 38, 0.1), transparent 70%),
+			radial-gradient(ellipse 28% 24% at 32% 68%, rgba(217, 90, 105, 0.08), transparent 70%);
+	}
+
+	:global(html:not(.dark)) .star-hud-title {
+		color: #1c1917;
+	}
+
+	:global(html:not(.dark)) .star-hud-desc {
+		color: #6b6259;
+	}
+
+	:global(html:not(.dark)) .star-hud-pill {
+		color: #544d47;
+		background: rgba(255, 255, 255, 0.78);
+		border-color: rgba(28, 25, 23, 0.11);
+		box-shadow: 0 2px 10px -4px rgba(28, 25, 23, 0.08);
+	}
+
+	:global(html:not(.dark)) .star-hud-pill:hover {
+		color: #c95d1c;
+		border-color: rgba(223, 108, 39, 0.42);
+		background: rgba(238, 124, 55, 0.12);
+	}
+
+	:global(html:not(.dark)) .star-hud-pill.is-active {
+		color: #ffffff;
+		background: #df6c27;
+		border-color: #df6c27;
+		box-shadow: 0 4px 14px -4px rgba(223, 108, 39, 0.48);
+	}
+
+	:global(html:not(.dark)) .star-hud-btn {
+		color: #3d3732;
+		background: rgba(255, 255, 255, 0.8);
+		border-color: rgba(28, 25, 23, 0.12);
+		box-shadow: 0 2px 10px -4px rgba(28, 25, 23, 0.08);
+	}
+
+	:global(html:not(.dark)) .star-hud-btn:hover {
+		color: #1c1917;
+		background: rgba(255, 255, 255, 0.96);
+		border-color: rgba(28, 25, 23, 0.22);
+	}
+
+	:global(html:not(.dark)) .star-hud-btn-accent {
+		background: rgba(223, 108, 39, 0.13);
+		border-color: rgba(223, 108, 39, 0.36);
+		color: #c95d1c;
+	}
+
+	:global(html:not(.dark)) .star-hud-btn-accent:hover {
+		background: #df6c27;
+		border-color: #df6c27;
+		color: #ffffff;
+	}
+
+	:global(html:not(.dark)) .star-apply-btn-face {
+		border-color: #df6c27;
+		background: #df6c27;
+		color: #ffffff;
+	}
+
+	:global(html:not(.dark)) .star-apply-sheet.is-closing .star-apply-btn-face {
+		background: rgba(223, 108, 39, 0.13);
+		border-color: rgba(223, 108, 39, 0.36);
+		color: #c95d1c;
+	}
+
+	:global(html:not(.dark)) .star-apply-backdrop.is-open {
+		background-color: rgba(28, 25, 23, 0.36);
+	}
+
+	:global(html:not(.dark)) .star-apply-page-face {
+		box-shadow:
+			0 24px 64px -18px rgba(28, 25, 23, 0.24),
+			0 0 0 1px rgba(28, 25, 23, 0.06);
+	}
+
+	:global(html:not(.dark)) .star-zoom-dock {
+		background: rgba(255, 255, 255, 0.84);
+		border-color: rgba(28, 25, 23, 0.12);
+		box-shadow: 0 8px 24px -10px rgba(28, 25, 23, 0.18);
+	}
+
+	:global(html:not(.dark)) .star-zoom-btn {
+		color: #544d47;
+	}
+
+	:global(html:not(.dark)) .star-zoom-btn:hover:not(:disabled) {
+		color: #1c1917;
+		background: rgba(28, 25, 23, 0.07);
+	}
+
+	:global(html:not(.dark)) .star-zoom-value {
+		color: #3d3732;
+	}
+
+	:global(html:not(.dark)) .star-zoom-value:hover {
+		color: #1c1917;
+		background: rgba(28, 25, 23, 0.07);
+	}
+
+	/* Ceramic Fine-Paper Friend Cards in Light Mode */
+	:global(html:not(.dark)) .star-card-surface {
+		background: linear-gradient(
+			142deg,
+			rgba(255, 255, 255, 0.96) 0%,
+			rgba(251, 248, 243, 0.98) 58%,
+			rgba(246, 240, 233, 0.99) 100%
+		);
+		border-color: rgba(28, 25, 23, 0.11);
+		box-shadow:
+			0 1em 2.35em -0.65em rgba(28, 25, 23, 0.16),
+			0 0 1.45em -0.35em color-mix(in srgb, var(--card-accent, #df6c27) 26%, transparent),
+			inset 0 1px 0 rgba(255, 255, 255, 0.96);
+	}
+
+	:global(html:not(.dark)) .star-drift-card:hover,
+	:global(html:not(.dark)) .star-grid-slot:hover .star-grid-card {
+		border-color: color-mix(in srgb, var(--card-accent, #df6c27) 75%, #1c1917 15%);
+		box-shadow:
+			0 1.25em 2.75em -0.55em rgba(28, 25, 23, 0.22),
+			0 0 1.85em -0.25em color-mix(in srgb, var(--card-accent, #df6c27) 36%, transparent),
+			inset 0 1px 0 #ffffff;
+	}
+
+	:global(html:not(.dark)) .star-card-avatar {
+		background: rgba(28, 25, 23, 0.05);
+		box-shadow:
+			0 0 0 1.5px color-mix(in srgb, var(--card-accent, #df6c27) 58%, transparent),
+			0 0.38em 1em -0.25em rgba(28, 25, 23, 0.18);
+	}
+
+	:global(html:not(.dark)) .star-3d-flight .star-card-avatar {
+		box-shadow:
+			0 0 0 3px color-mix(in srgb, var(--card-accent, #df6c27) 58%, transparent),
+			0 0.4em 1.1em -0.25em rgba(28, 25, 23, 0.22);
+	}
+
+	:global(html:not(.dark)) .star-card-title {
+		color: #1c1917;
+	}
+
+	:global(html:not(.dark)) .star-card-footer {
+		border-top-color: rgba(28, 25, 23, 0.09);
+	}
+
+	:global(html:not(.dark)) .star-card-url-label {
+		color: rgba(28, 25, 23, 0.46);
+	}
+
+	:global(html:not(.dark)) .star-card-url {
+		color: rgba(28, 25, 23, 0.78);
+	}
+
+	:global(html:not(.dark)) .star-card-back-url {
+		color: rgba(28, 25, 23, 0.56);
+	}
+
+	:global(html:not(.dark)) .star-card-tag {
+		background: color-mix(in srgb, var(--card-accent, #df6c27) 13%, transparent);
+		color: color-mix(in srgb, var(--card-accent, #df6c27) 74%, #1c1917 26%);
+		border-color: color-mix(in srgb, var(--card-accent, #df6c27) 34%, transparent);
+	}
+
+	:global(html:not(.dark)) .star-3d-grid-bg {
+		opacity: 0.22;
+		background-image: radial-gradient(rgba(28, 25, 23, 0.24) 1px, transparent 1px);
+	}
+
+	:global(html:not(.dark)) .star-corner {
+		border-color: rgba(28, 25, 23, 0.18);
+	}
+
+	:global(html:not(.dark)) .star-backdrop-veil {
+		background-color: rgba(28, 25, 23, 0.34);
+	}
+
+	:global(html:not(.dark)) .star-3d-slice {
+		background: linear-gradient(145deg, #ebe4da 0%, #dcd3c6 100%);
+	}
+
+	:global(html:not(.dark)) .star-3d-slice.is-mid {
+		background: linear-gradient(145deg, #f3ede5 0%, #e4dbd0 100%);
+	}
+
+	:global(html:not(.dark)) .star-3d-slice.is-glow {
+		background: color-mix(in srgb, var(--card-accent, #df6c27) 44%, #e8e0d5);
+	}
+
+	:global(html:not(.dark)) .star-3d-back {
+		background: linear-gradient(
+			145deg,
+			rgba(255, 253, 250, 0.98) 0%,
+			rgba(246, 240, 233, 0.99) 100%
+		);
+	}
+
+	:global(html:not(.dark)) .star-back-orbit {
+		opacity: 0.22;
+	}
+
+	:global(html:not(.dark)) .star-back-title {
+		color: rgba(28, 25, 23, 0.82);
+	}
+
+	:global(html:not(.dark)) .star-back-label {
+		color: color-mix(in srgb, var(--card-accent, #df6c27) 78%, #1c1917 22%);
+	}
+
+	:global(html:not(.dark)) .star-back-desc {
+		color: rgba(28, 25, 23, 0.88);
+	}
+
+	:global(html:not(.dark)) .star-3d-glare {
+		background: radial-gradient(
+			circle at var(--glare-x, 50%) var(--glare-y, 35%),
+			rgba(255, 255, 255, 0.52) 0%,
+			color-mix(in srgb, var(--card-accent, #df6c27) 14%, transparent) 28%,
+			transparent 64%
+		);
+		mix-blend-mode: normal;
 	}
 </style>

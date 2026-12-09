@@ -362,25 +362,14 @@ const preconnectOrigins = [
 						}
 					}
 
-					const feather = Math.round(
-						Math.min(
-							180,
-							Math.max(
-								96,
-								Math.hypot(window.innerWidth, window.innerHeight) * 0.085,
-							),
-						),
-					);
 					const maxDist = Math.hypot(
 						Math.max(x, window.innerWidth - x),
 						Math.max(y, window.innerHeight - y),
 					);
-					const endR = Math.ceil(maxDist + feather + 24);
+					const endR = Math.ceil(maxDist + 16);
+					const cx = Math.round(x);
+					const cy = Math.round(y);
 
-					root.style.setProperty("--tea-theme-x", `${Math.round(x)}px`);
-					root.style.setProperty("--tea-theme-y", `${Math.round(y)}px`);
-					root.style.setProperty("--tea-theme-feather", `${feather}px`);
-					root.style.setProperty("--tea-theme-end-r", `${endR}px`);
 					root.setAttribute(
 						"data-tea-theme-transition",
 						willBeDark ? "to-dark" : "to-light",
@@ -394,15 +383,33 @@ const preconnectOrigins = [
 						commit();
 					});
 
+					transition.ready
+						.then(() => {
+							document.documentElement.animate(
+								{
+									clipPath: [
+										`circle(0px at ${cx}px ${cy}px)`,
+										`circle(${endR}px at ${cx}px ${cy}px)`,
+									],
+								},
+								{
+									duration: 580,
+									easing: "cubic-bezier(0.35, 0, 0.2, 1)",
+									fill: "both",
+									pseudoElement: "::view-transition-new(root)",
+								},
+							);
+						})
+						.catch(() => {
+							// ignore if view transition was skipped
+						});
+
 					transition.finished.finally(() => {
 						root.removeAttribute("data-tea-theme-transition");
-						root.style.removeProperty("--tea-theme-x");
-						root.style.removeProperty("--tea-theme-y");
-						root.style.removeProperty("--tea-theme-feather");
-						root.style.removeProperty("--tea-theme-end-r");
 						if (triggerBtn) {
 							triggerBtn.style.viewTransitionName = "";
 						}
+						window.dispatchEvent(new CustomEvent("tea:theme-transition-end"));
 					});
 				};
 			}
