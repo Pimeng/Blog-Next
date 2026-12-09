@@ -152,7 +152,7 @@ export const friendsConfig: FriendLink[] = [
     title: "霜降の幻想乡",
     imgurl: "https://touhourail.top/static/images/favicon.ico",
     desc: "Touhou Railway Ticket System，是面向幻想乡的铁路售票系统",
-    siteurl: "//frost-awa.dynv6.net",
+    siteurl: "//touhourail.top",
     tags: ["System"],
     weight: 86,
     enabled: true,
