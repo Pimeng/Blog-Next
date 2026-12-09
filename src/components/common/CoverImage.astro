@@ -27,6 +27,7 @@ interface Props {
 	formats?: ImageFormat[];
 	loading?: "lazy" | "eager";
 	apiUrls?: string[];
+	autoWidth?: boolean;
 }
 
 const {
@@ -40,6 +41,7 @@ const {
 	formats = getImageFormats(),
 	loading = "lazy",
 	apiUrls = [],
+	autoWidth = false,
 } = Astro.props;
 
 const configQuality = getImageQuality();
@@ -89,6 +91,7 @@ const remoteReferrerPolicy =
 	class:list={[className, "cover-image-container overflow-hidden relative"]}
 	data-loading={showLoading ? "true" : "false"}
 	data-api-urls={apiUrls.length > 0 ? JSON.stringify(apiUrls) : undefined}
+	data-auto-width={autoWidth ? "true" : undefined}
 >
 	<!-- 加载动画 -->
 	{showLoading && (
@@ -254,6 +257,31 @@ const remoteReferrerPolicy =
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+
+	@media (min-width: 1024px) {
+		.cover-image-container[data-auto-width="true"] {
+			width: auto;
+			height: 100%;
+		}
+
+		.cover-image-container[data-auto-width="true"][data-loading="true"],
+		.cover-image-container[data-auto-width="true"][data-error="true"] {
+			min-width: 224px;
+		}
+
+		.cover-image-container[data-auto-width="true"] picture {
+			display: block;
+			width: auto;
+			height: 100%;
+		}
+
+		.cover-image-container[data-auto-width="true"] img[data-cover-img] {
+			width: auto;
+			height: 100%;
+			max-width: 100%;
+			object-fit: cover;
+		}
 	}
 </style>
 

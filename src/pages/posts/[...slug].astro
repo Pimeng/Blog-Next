@@ -116,7 +116,29 @@ const outdatedThreshold = siteConfig.outdatedThreshold ?? 30;
 				updated={entry.data.updated}
 				words={remarkPluginFrontmatter.words}
 				tags={entry.data.tags}
-			/>
+				hasCover={Boolean(processedImage && coverImageConfig.enableInPost)}
+			>
+				{
+					processedImage && coverImageConfig.enableInPost && (
+						<div
+							slot="cover"
+							class="rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--bg-subtle)] aspect-[4/3] sm:aspect-[16/9] lg:aspect-auto lg:h-[168px] 2xl:h-[184px] lg:w-auto cursor-zoom-in transition-transform duration-200 hover:scale-[1.01]"
+						>
+							<CoverImage
+								id="post-cover"
+								src={processedImage}
+								basePath={basePath}
+								alt={entry.data.title}
+								class="w-full h-full"
+								autoWidth={true}
+								preview={false}
+								loading="eager"
+								apiUrls={apiUrls}
+							/>
+						</div>
+					)
+				}
+			</PostHeader>
 
 			<MobileToc tocHeadings={tocHeadings} minDepth={minDepth} />
 
@@ -128,24 +150,6 @@ const outdatedThreshold = siteConfig.outdatedThreshold ?? 30;
 						outdatedThreshold={outdatedThreshold}
 						daysAgoTemplate={i18n(I18nKey.lastModifiedDaysAgo)}
 					/>
-				)
-			}
-
-			<!-- Cover Image -->
-			{
-				processedImage && coverImageConfig.enableInPost && (
-					<div class="mt-6 rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--bg-subtle)]">
-						<CoverImage
-							id="post-cover"
-							src={processedImage}
-							basePath={basePath}
-							alt={entry.data.title}
-							class="w-full max-h-[380px]"
-							preview={false}
-							loading="eager"
-							apiUrls={apiUrls}
-						/>
-					</div>
 				)
 			}
 
