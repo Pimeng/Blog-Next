@@ -1,48 +1,28 @@
 <script lang="ts">
 	import { onMount } from "svelte";
+	import {
+		fetchPostMeta,
+		formatSearchDate,
+		type MetaPost,
+		type SearchMode,
+		type SearchResultItem,
+		searchPosts,
+	} from "@/utils/search-engine";
 
 	export let title = "搜索";
 
-	interface SearchResult {
-		url: string;
-		title: string;
-		excerpt: string;
-		category?: string;
-		date?: string;
-	}
-
-	interface MetaPost {
-		id: string;
-		title: string;
-		description?: string;
-		published: number;
-		category?: string;
-	}
-
 	let query = "";
-	let results: SearchResult[] = [];
+	let results: SearchResultItem[] = [];
 	let loading = false;
 	let hasSearched = false;
-	let mode: "pagefind" | "meta" = "meta";
+	let mode: SearchMode = "meta";
 	let metaPosts: MetaPost[] = [];
 	let inputEl: HTMLInputElement;
 	let debounceTimer: ReturnType<typeof setTimeout>;
 
 	async function ensureMetaLoaded() {
 		if (metaPosts.length > 0) return;
-		try {
-			const res = await fetch("/api/allPostMeta.json");
-			if (res.ok) {
-				metaPosts = await res.json();
-			}
-		} catch {
-			// ignore
-		}
-	}
-
-	function formatDate(ts: number): string {
-		const d = new Date(ts);
-		return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+		metaPosts = await fetchPostMeta();
 	}
 
 	async function performSearch(raw: string) {
@@ -57,34 +37,11 @@
 		hasSearched = true;
 
 		try {
-			const pf = (window as any).pagefind;
-			if (pf && typeof pf.search === "function") {
-				mode = "pagefind";
-				const response = await pf.search(q);
-				const items = await Promise.all(
-					response.results.slice(0, 20).map((r: any) => r.data()),
-				);
-				results = items.map((item: any) => ({
-					url: item.url,
-					title: item.meta?.title || item.url,
-					excerpt: item.excerpt || "",
-				}));
-			} else {
-				mode = "meta";
-				await ensureMetaLoaded();
-				const lower = q.toLowerCase();
-				results = metaPosts
-					.filter((p) => {
-						const text = `${p.title} ${p.description || ""} ${p.category || ""}`.toLowerCase();
-						return text.includes(lower);
-					})
-					.map((p) => ({
-						url: `/posts/${p.id.replace(/\.(md|mdx)$/i, "")}/`,
-						title: p.title,
-						excerpt: p.description || "",
-						category: p.category,
-						date: formatDate(p.published),
-					}));
+			const res = await searchPosts(q, 20);
+			mode = res.mode;
+			results = res.results;
+			if (mode === "meta" && metaPosts.length === 0) {
+				void ensureMetaLoaded();
 			}
 		} catch (e) {
 			console.warn("Search error:", e);
@@ -222,7 +179,7 @@
 							{p.title}
 						</span>
 						<span class="font-mono text-xs text-[var(--ink-muted)] shrink-0">
-							{formatDate(p.published)}
+							{formatSearchDate(p.published)}
 						</span>
 					</a>
 				{/each}

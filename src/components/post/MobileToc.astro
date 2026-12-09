@@ -1,0 +1,487 @@
+---
+export interface MobileTocHeading {
+	depth: number;
+	slug: string;
+	text: string;
+	cleanText: string;
+}
+
+interface Props {
+	tocHeadings: MobileTocHeading[];
+	minDepth: number;
+}
+
+const { tocHeadings, minDepth } = Astro.props;
+---
+
+{
+	tocHeadings.length > 0 && (
+		<div id="tea-mobile-toc-wrap" class="xl:hidden mt-5">
+			<div
+				id="tea-mobile-toc-sentinel"
+				aria-hidden="true"
+				class="h-px w-full pointer-events-none"
+			/>
+			<div id="tea-mobile-toc-slot">
+				<div
+					id="tea-mobile-toc-bar"
+					data-stuck="false"
+					class="tea-mobile-toc-bar rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]/50 overflow-hidden transition-[background-color,border-color,box-shadow] duration-200"
+				>
+					<button
+						type="button"
+						id="tea-mobile-toc-btn"
+						aria-expanded="false"
+						aria-controls="tea-mobile-toc-body"
+						class="tea-mobile-toc-trigger w-full px-4 py-3 text-xs font-bold text-[var(--ink)] cursor-pointer select-none flex items-center justify-between gap-3"
+					>
+						<span class="inline-flex items-center gap-2 min-w-0 flex-1">
+							<svg
+								class="w-4 h-4 shrink-0 -rotate-90"
+								viewBox="0 0 20 20"
+								aria-hidden="true"
+							>
+								<circle
+									cx="10"
+									cy="10"
+									r="7.5"
+									fill="none"
+									stroke="var(--border-strong)"
+									stroke-width="2"
+								/>
+								<circle
+									data-mobile-toc-ring
+									cx="10"
+									cy="10"
+									r="7.5"
+									fill="none"
+									stroke="var(--accent-vivid)"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-dasharray="47.12"
+									stroke-dashoffset="47.12"
+								/>
+							</svg>
+							<span
+								data-mobile-toc-title
+								data-default-title={`文章目录（${tocHeadings.length}）`}
+								class="truncate text-left"
+							>
+								文章目录（{tocHeadings.length}）
+							</span>
+						</span>
+						<span class="inline-flex items-center gap-1.5 text-[var(--ink-muted)] font-normal shrink-0">
+							<span
+								data-mobile-toc-pct
+								class="tea-mobile-toc-pct font-mono text-[0.68rem] px-1.5 py-0.5 rounded bg-[var(--slate-soft)] text-[var(--slate)]"
+							>
+								0%
+							</span>
+							<span data-toc-toggle-label class="tea-mobile-toc-toggle-label">
+								展开
+							</span>
+							<svg
+								data-toc-chevron
+								class="w-3.5 h-3.5 transition-transform duration-200"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<path d="M6 9l6 6 6-6" />
+							</svg>
+						</span>
+					</button>
+					<div id="tea-mobile-toc-body" class="tea-accordion-body" data-open="false">
+						<div class="tea-accordion-inner">
+							<div class="tea-mobile-toc-scroll px-4 pb-4 pt-3 border-t border-[var(--border)] max-h-[58vh] overflow-y-auto">
+								<nav
+									id="tea-mobile-toc-nav"
+									aria-label="文章目录"
+									class="relative"
+									data-min-depth={minDepth}
+								>
+									<!-- Fumadocs-style stepped SVG rail (base track) -->
+									<svg
+										id="tea-mobile-toc-track"
+										aria-hidden="true"
+										class="pointer-events-none absolute top-0 left-0 w-full h-full overflow-visible"
+									>
+										<path
+											data-mobile-track-path
+											d=""
+											fill="none"
+											stroke="var(--border-strong)"
+											stroke-width="1.5"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										/>
+									</svg>
+
+									<!-- Active orange highlight beam clipped to visible heading span -->
+									<svg
+										id="tea-mobile-toc-active"
+										aria-hidden="true"
+										class="tea-mobile-toc-active-svg pointer-events-none absolute top-0 left-0 w-full h-full overflow-visible"
+										style="clip-path: inset(0px 0px 100% 0px);"
+									>
+										<path
+											data-mobile-active-path
+											d=""
+											fill="none"
+											stroke="var(--accent-vivid)"
+											stroke-width="2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										/>
+									</svg>
+
+									<div class="relative z-10 flex flex-col">
+										{tocHeadings.map((h) => {
+											const level = Math.max(0, h.depth - minDepth);
+											const padLeft = 16 + level * 12;
+											return (
+												<a
+													href={`#${h.slug}`}
+													data-mobile-toc-link={h.slug}
+													data-mobile-toc-level={level}
+													style={`padding-left: ${padLeft}px;`}
+													class="tea-mobile-toc-link block py-1.5 pr-1 text-[0.81rem] leading-snug text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors truncate"
+													title={h.cleanText}
+												>
+													{h.cleanText}
+												</a>
+											);
+										})}
+									</div>
+								</nav>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	)
+}
+
+<style>
+	@keyframes teaMobileTocDock {
+		from {
+			opacity: 0.35;
+			transform: translateY(-100%);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@keyframes teaMobileTocReturn {
+		from {
+			opacity: 0.72;
+			transform: translateY(-6px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	.tea-mobile-toc-pct {
+		display: none;
+	}
+
+	[data-mobile-toc-ring] {
+		transition: stroke-dashoffset 140ms ease-out;
+	}
+
+	.tea-mobile-toc-bar[data-returning="true"] {
+		animation: teaMobileTocReturn 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+	}
+
+	.tea-mobile-toc-bar[data-stuck="true"] {
+		position: fixed;
+		top: var(--tea-navbar-h, 61px);
+		left: 0;
+		right: 0;
+		z-index: 40;
+		border-radius: 0;
+		border-left-width: 0;
+		border-right-width: 0;
+		border-top-width: 0;
+		border-bottom: 1px solid var(--border);
+		background-color: var(--surface-glass);
+		backdrop-filter: blur(12px);
+		-webkit-backdrop-filter: blur(12px);
+		box-shadow: var(--shadow-xs);
+		animation: teaMobileTocDock 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+	}
+
+	.tea-mobile-toc-bar[data-stuck="true"] .tea-mobile-toc-trigger {
+		padding-block: 0.625rem;
+		padding-inline: 1rem;
+	}
+
+	.tea-mobile-toc-bar[data-stuck="true"] .tea-mobile-toc-scroll {
+		padding-inline: 1rem;
+	}
+
+	.tea-mobile-toc-bar[data-stuck="true"] .tea-mobile-toc-pct {
+		display: inline-block;
+	}
+
+	.tea-mobile-toc-bar[data-stuck="true"] .tea-mobile-toc-toggle-label {
+		display: none;
+	}
+
+	@media (min-width: 768px) and (max-width: 1023px) {
+		.tea-mobile-toc-bar[data-stuck="true"] .tea-mobile-toc-trigger,
+		.tea-mobile-toc-bar[data-stuck="true"] .tea-mobile-toc-scroll {
+			padding-inline: 1.5rem;
+		}
+	}
+
+	@media (min-width: 1024px) and (max-width: 1279px) {
+		.tea-mobile-toc-bar[data-stuck="true"] {
+			top: calc(var(--tea-navbar-h, 61px) + 0.5rem);
+			left: var(--tea-toc-left, 0px);
+			width: var(--tea-toc-width, 100%);
+			right: auto;
+			border-width: 1px;
+			border-radius: 0.75rem;
+			box-shadow: var(--shadow-sm);
+		}
+	}
+
+	.tea-mobile-toc-active-svg {
+		transition: clip-path 180ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.tea-mobile-toc-link.is-active {
+		color: var(--accent);
+		font-weight: 600;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tea-mobile-toc-bar[data-stuck="true"],
+		.tea-mobile-toc-bar[data-returning="true"] {
+			animation: none;
+		}
+		[data-mobile-toc-ring],
+		.tea-mobile-toc-active-svg {
+			transition: none;
+		}
+	}
+</style>
+
+<script>
+	import {
+		buildTocRailPath,
+		computeActiveTocHeadings,
+		type TocHeadingTarget,
+	} from "@/utils/toc-rail";
+
+	function initMobileToc() {
+		const wrap = document.getElementById("tea-mobile-toc-wrap");
+		const sentinel = document.getElementById("tea-mobile-toc-sentinel");
+		const slot = document.getElementById("tea-mobile-toc-slot");
+		const bar = document.getElementById("tea-mobile-toc-bar");
+		const btn = document.getElementById("tea-mobile-toc-btn");
+		const body = document.getElementById("tea-mobile-toc-body");
+		if (!wrap || !sentinel || !slot || !bar || !btn || !body) return;
+		if (wrap.dataset.bound === "true") return;
+		wrap.dataset.bound = "true";
+
+		const nav = document.getElementById("tea-mobile-toc-nav");
+		const trackSvg = document.getElementById("tea-mobile-toc-track") as SVGSVGElement | null;
+		const activeSvg = document.getElementById("tea-mobile-toc-active") as SVGSVGElement | null;
+		const trackPath = trackSvg?.querySelector<SVGPathElement>("[data-mobile-track-path]") ?? null;
+		const activePath = activeSvg?.querySelector<SVGPathElement>("[data-mobile-active-path]") ?? null;
+
+		const label = btn.querySelector("[data-toc-toggle-label]");
+		const chev = btn.querySelector<SVGElement>("[data-toc-chevron]");
+		const titleEl = btn.querySelector<HTMLElement>("[data-mobile-toc-title]");
+		const pctEl = btn.querySelector<HTMLElement>("[data-mobile-toc-pct]");
+		const ringEl = btn.querySelector<SVGCircleElement>("[data-mobile-toc-ring]");
+		const defaultTitle = titleEl?.dataset.defaultTitle || "文章目录";
+		const articleCard = wrap.closest(".tea-card") as HTMLElement | null;
+
+		const links = Array.from(
+			body.querySelectorAll<HTMLAnchorElement>("[data-mobile-toc-link]"),
+		);
+
+		const rebuildRail = () => {
+			if (!nav || !trackSvg || !activeSvg || !trackPath || !activePath) return;
+			buildTocRailPath(nav, trackSvg, activeSvg, trackPath, activePath, links, "mobileTocLevel");
+		};
+
+		const headingEls: TocHeadingTarget[] = links
+			.map((link) => ({
+				el: document.getElementById(link.dataset.mobileTocLink || ""),
+				link,
+				text: link.textContent?.trim() || "",
+			}))
+			.filter((item): item is TocHeadingTarget => item.el !== null);
+
+		const RING_CIRCUMFERENCE = 2 * Math.PI * 7.5;
+		let isStuck = false;
+
+		const setOpen = (open: boolean) => {
+			body.dataset.open = String(open);
+			btn.setAttribute("aria-expanded", String(open));
+			if (label) label.textContent = open ? "收起" : "展开";
+			if (chev) chev.style.transform = open ? "rotate(180deg)" : "";
+			if (open) {
+				requestAnimationFrame(() => {
+					rebuildRail();
+					syncState();
+				});
+			}
+		};
+
+		btn.addEventListener("click", () => {
+			setOpen(body.dataset.open !== "true");
+		});
+
+		links.forEach((link) => {
+			link.addEventListener("click", () => {
+				setOpen(false);
+			});
+		});
+
+		const getNavbarHeight = () => {
+			const header = document.querySelector<HTMLElement>(
+				'header[data-astro-transition-persist="tea-navbar"], header',
+			);
+			return header ? Math.round(header.getBoundingClientRect().height) : 61;
+		};
+
+		const syncState = () => {
+			if (window.innerWidth >= 1280) {
+				if (isStuck) {
+					isStuck = false;
+					bar.dataset.stuck = "false";
+					slot.style.minHeight = "";
+				}
+				return;
+			}
+
+			const navH = getNavbarHeight();
+			const sentinelTop = sentinel.getBoundingClientRect().top;
+			const cardBottom = articleCard
+				? articleCard.getBoundingClientRect().bottom
+				: Number.POSITIVE_INFINITY;
+			const shouldStick =
+				window.scrollY > 0 && sentinelTop <= navH && cardBottom > navH + 44;
+
+			bar.style.setProperty("--tea-navbar-h", `${navH}px`);
+
+			if (shouldStick) {
+				if (!isStuck) {
+					const btnH = Math.ceil(btn.getBoundingClientRect().height);
+					slot.style.minHeight = `${Math.max(40, btnH + 2)}px`;
+					isStuck = true;
+					delete bar.dataset.returning;
+					bar.dataset.stuck = "true";
+				}
+				if (window.innerWidth >= 1024) {
+					const slotRect = slot.getBoundingClientRect();
+					bar.style.setProperty("--tea-toc-left", `${slotRect.left}px`);
+					bar.style.setProperty("--tea-toc-width", `${slotRect.width}px`);
+				}
+			} else if (isStuck) {
+				isStuck = false;
+				bar.dataset.stuck = "false";
+				bar.dataset.returning = "true";
+				bar.addEventListener(
+					"animationend",
+					() => {
+						delete bar.dataset.returning;
+					},
+					{ once: true },
+				);
+				slot.style.minHeight = "";
+			}
+
+			const docH = document.documentElement.scrollHeight - window.innerHeight;
+			const pct =
+				docH > 0
+					? Math.min(100, Math.max(0, Math.round((window.scrollY / docH) * 100)))
+					: 100;
+			if (ringEl) {
+				ringEl.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - pct / 100));
+			}
+			if (pctEl) {
+				pctEl.textContent = `${pct}%`;
+			}
+
+			if (headingEls.length > 0 && nav) {
+				const res = computeActiveTocHeadings(nav, headingEls, navH + 56, window.innerHeight);
+				headingEls.forEach((item, idx) => {
+					item.link.classList.toggle("is-active", res.visibleIndices.has(idx));
+				});
+				if (activeSvg && res.minTop < res.maxBottom) {
+					const bottomInset = Math.max(0, res.totalHeight - res.maxBottom);
+					activeSvg.style.clipPath = `inset(${res.minTop}px 0px ${bottomInset}px 0px)`;
+				}
+				if (titleEl) {
+					titleEl.textContent = isStuck ? headingEls[res.activeIndex].text : defaultTitle;
+				}
+			}
+		};
+
+		let rafId = 0;
+		const onScroll = () => {
+			if (rafId) return;
+			rafId = requestAnimationFrame(() => {
+				rafId = 0;
+				syncState();
+			});
+		};
+
+		let resizeRafId = 0;
+		const onResize = () => {
+			if (resizeRafId) return;
+			resizeRafId = requestAnimationFrame(() => {
+				resizeRafId = 0;
+				rebuildRail();
+				syncState();
+			});
+		};
+
+		const onDocClick = (event: MouseEvent) => {
+			if (body.dataset.open === "true" && isStuck && !bar.contains(event.target as Node)) {
+				setOpen(false);
+			}
+		};
+
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key === "Escape" && body.dataset.open === "true") {
+				setOpen(false);
+			}
+		};
+
+		requestAnimationFrame(() => {
+			rebuildRail();
+			syncState();
+		});
+		window.addEventListener("scroll", onScroll, { passive: true });
+		window.addEventListener("resize", onResize, { passive: true });
+		document.addEventListener("click", onDocClick);
+		document.addEventListener("keydown", onKeyDown);
+
+		document.addEventListener(
+			"astro:before-swap",
+			() => {
+				window.removeEventListener("scroll", onScroll);
+				window.removeEventListener("resize", onResize);
+				document.removeEventListener("click", onDocClick);
+				document.removeEventListener("keydown", onKeyDown);
+			},
+			{ once: true },
+		);
+	}
+
+	initMobileToc();
+	document.addEventListener("astro:page-load", initMobileToc);
+</script>

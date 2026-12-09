@@ -1,0 +1,62 @@
+---
+import { getPostUrlBySlug, url } from "@utils/url-utils";
+
+interface Props {
+	nextSlug?: string;
+	nextTitle?: string;
+	prevSlug?: string;
+	prevTitle?: string;
+}
+
+const { nextSlug, nextTitle, prevSlug, prevTitle } = Astro.props;
+---
+
+<nav aria-label="上下篇导航" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+	{
+		nextSlug ? (
+			<a
+				href={getPostUrlBySlug(nextSlug)}
+				class="tea-card tea-card-interactive p-4 flex flex-col gap-1 group"
+			>
+				<span class="text-xs text-[var(--ink-muted)]">← 上一篇</span>
+				<span class="text-sm font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors truncate">
+					{nextTitle}
+				</span>
+			</a>
+		) : (
+			<a
+				href={url("/")}
+				class="tea-card tea-card-interactive p-4 flex flex-col gap-1 group"
+			>
+				<span class="text-xs text-[var(--ink-muted)]">← 返回</span>
+				<span class="text-sm font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
+					回到首页
+				</span>
+			</a>
+		)
+	}
+
+	{
+		prevSlug ? (
+			<a
+				href={getPostUrlBySlug(prevSlug)}
+				class="tea-card tea-card-interactive p-4 flex flex-col gap-1 sm:text-right group"
+			>
+				<span class="text-xs text-[var(--ink-muted)]">下一篇 →</span>
+				<span class="text-sm font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors truncate">
+					{prevTitle}
+				</span>
+			</a>
+		) : (
+			<a
+				href={url("/archive/")}
+				class="tea-card tea-card-interactive p-4 flex flex-col gap-1 sm:text-right group"
+			>
+				<span class="text-xs text-[var(--ink-muted)]">更多文章 →</span>
+				<span class="text-sm font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
+					查看全部归档
+				</span>
+			</a>
+		)
+	}
+</nav>

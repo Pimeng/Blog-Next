@@ -1,0 +1,90 @@
+---
+import { Icon } from "astro-icon/components";
+import { profileConfig, siteConfig } from "@/config";
+import { url } from "@/utils/url-utils";
+
+interface Props {
+	avatarUrl?: string;
+	heroSubtitles: string[];
+}
+
+const { avatarUrl, heroSubtitles } = Astro.props;
+---
+
+<section class="tea-card p-5 space-y-4">
+	<div class="flex items-center gap-3.5">
+		<a href={url("/about/")} class="shrink-0 group">
+			<img
+				src={avatarUrl}
+				alt={profileConfig.name}
+				width="56"
+				height="56"
+				decoding="async"
+				class="w-14 h-14 rounded-2xl object-cover ring-2 ring-[var(--border)] group-hover:ring-[var(--accent-vivid)] transition-all"
+			/>
+		</a>
+		<div class="min-w-0">
+			<a
+				href={url("/")}
+				class="block font-bold text-base text-[var(--ink)] hover:text-[var(--accent)] transition-colors truncate"
+			>
+				{profileConfig.name}
+			</a>
+			<p class="text-xs text-[var(--ink-muted)] mt-0.5 line-clamp-2">
+				{profileConfig.bio}
+			</p>
+		</div>
+	</div>
+
+	{
+		heroSubtitles.length > 0 && (
+			<div class="flex flex-wrap gap-1.5">
+				{heroSubtitles.map((tag) => (
+					<span class="text-[0.7rem] px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-secondary)] border border-[var(--border)]">
+						{tag}
+					</span>
+				))}
+			</div>
+		)
+	}
+
+	<!-- Social Links & Sponsor -->
+	<div class="flex items-center justify-between gap-1 pt-3 border-t border-[var(--border)]">
+		<div class="flex items-center gap-1">
+			{
+				profileConfig.links.map((link) => {
+					const isExternal =
+						link.url.startsWith("http") || link.url.startsWith("mailto:");
+					return (
+						<a
+							href={isExternal ? link.url : url(link.url)}
+							target={link.url.startsWith("http") ? "_blank" : undefined}
+							rel={
+								link.url.startsWith("http")
+									? "noopener noreferrer"
+									: undefined
+							}
+							title={link.name}
+							aria-label={link.name}
+							class="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
+						>
+							<Icon name={link.icon} class="text-base" is:inline />
+						</a>
+					);
+				})
+			}
+		</div>
+
+		{
+			siteConfig.pages.sponsor && (
+				<a
+					href={url("/sponsor/")}
+					class="h-8 px-2.5 rounded-lg bg-[var(--accent-vivid)] text-white hover:bg-[var(--accent-hover)] transition-all hover:shadow-[var(--shadow-xs)] active:scale-95 inline-flex items-center gap-1 text-xs font-medium shrink-0"
+				>
+					<Icon name="material-symbols:local-cafe-outline" class="text-sm" is:inline />
+					<span>喝茶</span>
+				</a>
+			)
+		}
+	</div>
+</section>

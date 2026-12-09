@@ -1,0 +1,132 @@
+---
+import { Icon } from "astro-icon/components";
+
+interface CategoryItem {
+	name: string;
+	count: number;
+}
+
+interface Props {
+	totalCount: number;
+	categories: CategoryItem[];
+}
+
+const { totalCount, categories } = Astro.props;
+---
+
+<section
+	id="tea-feed-toolbar"
+	class="tea-card px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 relative z-20"
+>
+	<!-- Category Pills (in-place instant filter) -->
+	<div
+		id="tea-cat-filters"
+		class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1"
+	>
+		<button
+			type="button"
+			data-filter-cat=""
+			class="tea-pill tea-pill-active cursor-pointer"
+		>
+			全部
+			<span class="font-mono text-[0.68rem] opacity-85">
+				{totalCount}
+			</span>
+		</button>
+		{
+			categories.map((cat) => (
+				<button
+					type="button"
+					data-filter-cat={cat.name}
+					class="tea-pill cursor-pointer"
+				>
+					<span>{cat.name}</span>
+					<span class="font-mono text-[0.68rem] opacity-70">
+						{cat.count}
+					</span>
+				</button>
+			))
+		}
+	</div>
+
+	<!-- Sort Control (Latest / Oldest / Most Views / Least Views) -->
+	<div class="relative shrink-0" id="tea-sort-control">
+		<button
+			type="button"
+			id="tea-sort-trigger"
+			aria-haspopup="menu"
+			aria-expanded="false"
+			class="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] hover:border-[var(--slate-border)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--slate)] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+		>
+			<Icon name="material-symbols:sort-rounded" class="text-sm text-[var(--slate)]" />
+			<span id="tea-sort-label">最新发布</span>
+			<Icon
+				id="tea-sort-chevron"
+				name="material-symbols:keyboard-arrow-down-rounded"
+				class="text-sm opacity-70 transition-transform duration-200"
+			/>
+		</button>
+
+		<div
+			id="tea-sort-menu"
+			role="menu"
+			data-open="false"
+			class="tea-popover absolute right-0 mt-1.5 w-36 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-md)] p-1 z-40"
+		>
+			<button
+				type="button"
+				role="menuitemradio"
+				data-sort="latest"
+				data-label="最新发布"
+				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer is-active"
+			>
+				<Icon name="material-symbols:schedule-rounded" class="text-sm" />
+				<span>最新发布</span>
+			</button>
+			<button
+				type="button"
+				role="menuitemradio"
+				data-sort="oldest"
+				data-label="最早发布"
+				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
+			>
+				<Icon name="material-symbols:history-rounded" class="text-sm" />
+				<span>最早发布</span>
+			</button>
+			<button
+				type="button"
+				role="menuitemradio"
+				data-sort="views"
+				data-label="最多浏览"
+				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
+			>
+				<Icon name="material-symbols:trending-up-rounded" class="text-sm" />
+				<span>最多浏览</span>
+			</button>
+			<button
+				type="button"
+				role="menuitemradio"
+				data-sort="views-asc"
+				data-label="最少浏览"
+				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
+			>
+				<Icon name="material-symbols:trending-down-rounded" class="text-sm" />
+				<span>最少浏览</span>
+			</button>
+		</div>
+	</div>
+</section>
+
+<style>
+	.tea-sort-opt {
+		color: var(--ink-secondary);
+	}
+	.tea-sort-opt:hover {
+		background-color: var(--bg-subtle);
+		color: var(--ink);
+	}
+	.tea-sort-opt.is-active {
+		background-color: var(--accent-soft);
+		color: var(--accent);
+	}
+</style>

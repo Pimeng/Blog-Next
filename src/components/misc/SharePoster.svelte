@@ -1,9 +1,11 @@
 <script lang="ts">
-import QRCode from "qrcode";
 import { onMount } from "svelte";
 import Icon from "@/components/common/Icon.svelte";
+import { portal } from "@/utils/svelte-portal";
 import I18nKey from "../../i18n/i18nKey";
 import { i18n } from "../../i18n/translation";
+import { generateSharePoster } from "./share-poster/poster-renderer";
+import { detectSiteTheme, type PosterTheme } from "./share-poster/poster-theme";
 
 export let title: string;
 export let author: string;
@@ -14,8 +16,6 @@ export let url: string;
 export let siteTitle: string;
 export let avatar: string | null = null;
 
-type PosterTheme = "dark" | "light";
-
 let showModal = false;
 let modalOpen = false;
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -25,174 +25,9 @@ let posterTheme: PosterTheme = "dark";
 let cachedPosters: Partial<Record<PosterTheme, string>> = {};
 let copied = false;
 
-const PALETTES = {
-	dark: {
-		bg: "#161412",
-		bgTransparent: "rgba(22, 20, 18, 0)",
-		surface: "#1f1c19",
-		ink: "#f4f0ea",
-		inkSecondary: "#b5aca3",
-		inkMuted: "#847b72",
-		accent: "#ee7c37",
-		accentSoft: "rgba(238, 124, 55, 0.16)",
-		accentZero: "rgba(238, 124, 55, 0)",
-		sageSoft: "rgba(82, 191, 166, 0.14)",
-		sageZero: "rgba(82, 191, 166, 0)",
-		border: "rgba(240, 236, 230, 0.1)",
-		badgeBg: "rgba(22, 20, 18, 0.72)",
-		badgeBorder: "rgba(240, 236, 230, 0.18)",
-		qrBg: "#ffffff",
-		qrDark: "#161412",
-	},
-	light: {
-		bg: "#faf8f5",
-		bgTransparent: "rgba(250, 248, 245, 0)",
-		surface: "#ffffff",
-		ink: "#1c1917",
-		inkSecondary: "#544d47",
-		inkMuted: "#7f766d",
-		accent: "#df6c27",
-		accentSoft: "rgba(238, 124, 55, 0.14)",
-		accentZero: "rgba(238, 124, 55, 0)",
-		sageSoft: "rgba(47, 150, 128, 0.12)",
-		sageZero: "rgba(47, 150, 128, 0)",
-		border: "rgba(28, 25, 23, 0.1)",
-		badgeBg: "rgba(250, 248, 245, 0.86)",
-		badgeBorder: "rgba(28, 25, 23, 0.12)",
-		qrBg: "#ffffff",
-		qrDark: "#1c1917",
-	},
-} as const;
-
-function detectSiteTheme(): PosterTheme {
-	if (typeof document === "undefined") return "dark";
-	return document.documentElement.classList.contains("dark") ? "dark" : "light";
-}
-
 onMount(() => {
 	posterTheme = detectSiteTheme();
 });
-
-function loadImage(src: string): Promise<HTMLImageElement | null> {
-	return new Promise((resolve) => {
-		if (src.startsWith("data:")) {
-			const img = new Image();
-			img.onload = () => resolve(img);
-			img.onerror = () => resolve(null);
-			img.src = src;
-			return;
-		}
-
-		const tryProxy = (targetSrc: string) => {
-			if (targetSrc.includes("images.weserv.nl")) {
-				resolve(null);
-				return;
-			}
-			const proxyUrl = `https://images.weserv.nl/?url=${encodeURIComponent(targetSrc)}&output=png`;
-			const proxyImg = new Image();
-			proxyImg.crossOrigin = "anonymous";
-			proxyImg.onload = () => resolve(proxyImg);
-			proxyImg.onerror = () => resolve(null);
-			proxyImg.src = proxyUrl;
-		};
-
-		const img = new Image();
-		img.crossOrigin = "anonymous";
-		img.onload = () => {
-			try {
-				const testCanvas = document.createElement("canvas");
-				testCanvas.width = 1;
-				testCanvas.height = 1;
-				const testCtx = testCanvas.getContext("2d");
-				if (testCtx) {
-					testCtx.drawImage(img, 0, 0);
-					testCanvas.toDataURL();
-				}
-				resolve(img);
-			} catch {
-				tryProxy(src);
-			}
-		};
-		img.onerror = () => tryProxy(src);
-		img.src = src;
-	});
-}
-
-function getLines(
-	ctx: CanvasRenderingContext2D,
-	text: string,
-	maxWidth: number,
-): string[] {
-	const chars = Array.from(text);
-	const lines: string[] = [];
-	let currentLine = "";
-
-	for (let i = 0; i < chars.length; i++) {
-		const char = chars[i];
-		if (char === "\n") {
-			lines.push(currentLine);
-			currentLine = "";
-			continue;
-		}
-		const testLine = currentLine + char;
-		if (ctx.measureText(testLine).width <= maxWidth || !currentLine) {
-			currentLine = testLine;
-		} else {
-			lines.push(currentLine);
-			currentLine = char;
-		}
-	}
-	if (currentLine) {
-		lines.push(currentLine);
-	}
-	return lines;
-}
-
-function drawRoundedRect(
-	ctx: CanvasRenderingContext2D,
-	x: number,
-	y: number,
-	width: number,
-	height: number,
-	radius: number,
-) {
-	const r = Math.min(radius, width / 2, height / 2);
-	ctx.beginPath();
-	ctx.moveTo(x + r, y);
-	ctx.lineTo(x + width - r, y);
-	ctx.quadraticCurveTo(x + width, y, x + width, y + r);
-	ctx.lineTo(x + width, y + height - r);
-	ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
-	ctx.lineTo(x + r, y + height);
-	ctx.quadraticCurveTo(x, y + height, x, y + height - r);
-	ctx.lineTo(x, y + r);
-	ctx.quadraticCurveTo(x, y, x + r, y);
-	ctx.closePath();
-}
-
-function formatDisplayDate(raw: string): string {
-	try {
-		const d = new Date(raw);
-		if (!Number.isNaN(d.getTime())) {
-			const y = d.getFullYear();
-			const m = String(d.getMonth() + 1).padStart(2, "0");
-			const day = String(d.getDate()).padStart(2, "0");
-			return `${y}.${m}.${day}`;
-		}
-	} catch {
-		// ignore
-	}
-	return raw.replace(/-/g, ".");
-}
-
-function formatHost(rawUrl: string): string {
-	try {
-		const parsed = new URL(rawUrl);
-		return parsed.host;
-	} catch {
-		return "";
-	}
-}
 
 async function openAndGenerate() {
 	if (closeTimer) {
@@ -219,8 +54,9 @@ async function togglePosterTheme() {
 }
 
 async function renderPoster(theme: PosterTheme) {
-	if (cachedPosters[theme]) {
-		posterImage = cachedPosters[theme]!;
+	const cached = cachedPosters[theme];
+	if (cached) {
+		posterImage = cached;
 		generating = false;
 		return;
 	}
@@ -229,372 +65,26 @@ async function renderPoster(theme: PosterTheme) {
 	posterImage = null;
 
 	try {
-		if (typeof document !== "undefined" && document.fonts?.ready) {
-			await Promise.race([
-				document.fonts.ready,
-				new Promise((r) => setTimeout(r, 800)),
-			]);
-		}
-
-		const palette = PALETTES[theme];
-		const scale = 2;
-		const width = 440 * scale;
-		const padding = 28 * scale;
-		const contentWidth = width - padding * 2;
-
-		const displayFont = '"Azonix", "GoogleSans", "MiSans VF", "MiSans", sans-serif';
-		const bodyFont = '"GoogleSans", "MiSans VF", "MiSans", system-ui, sans-serif';
-		const monoFont = '"JetBrains Mono Variable", ui-monospace, monospace';
-
-		// 1. Load resources
-		const qrCodeUrl = await QRCode.toDataURL(url, {
-			margin: 1,
-			width: 120 * scale,
-			color: { dark: palette.qrDark, light: palette.qrBg },
+		const dataUrl = await generateSharePoster({
+			theme,
+			title,
+			author,
+			description,
+			pubDate,
+			coverImage,
+			url,
+			siteTitle,
+			avatar,
+			authorLabel: i18n(I18nKey.author),
+			scanToReadLabel: i18n(I18nKey.scanToRead),
 		});
-		const isSvg = (src: string) =>
-			src.startsWith("data:image/svg") || /\.svg(?:[?#]|$)/i.test(src);
-		const posterCoverImage =
-			coverImage && !isSvg(coverImage) ? coverImage : null;
-
-		const [qrImg, coverImg, avatarImg] = await Promise.all([
-			loadImage(qrCodeUrl),
-			posterCoverImage ? loadImage(posterCoverImage) : Promise.resolve(null),
-			avatar ? loadImage(avatar) : Promise.resolve(null),
-		]);
-
-		// 2. Measure layout
-		const canvas = document.createElement("canvas");
-		const ctx = canvas.getContext("2d");
-		if (!ctx) throw new Error("Canvas context not available");
-		canvas.width = width;
-		canvas.height = 1200 * scale;
-
-		const coverHeight = (coverImg ? 220 : 148) * scale;
-		let totalH = coverHeight + 20 * scale;
-
-		// Date pill row
-		totalH += 26 * scale + 14 * scale;
-
-		// Title
-		ctx.font = `700 ${23 * scale}px ${displayFont}`;
-		const titleLines = getLines(ctx, title, contentWidth).slice(0, 4);
-		const titleLineHeight = 32 * scale;
-		totalH += titleLines.length * titleLineHeight + 14 * scale;
-
-		// Description
-		const cleanDesc =
-			description && description.trim() !== title.trim()
-				? description.trim()
-				: "";
-		let descLines: string[] = [];
-		const descLineHeight = 23 * scale;
-		if (cleanDesc) {
-			ctx.font = `400 ${13.5 * scale}px ${bodyFont}`;
-			descLines = getLines(ctx, cleanDesc, contentWidth - 16 * scale).slice(0, 4);
-			totalH += descLines.length * descLineHeight + 22 * scale;
-		} else {
-			totalH += 10 * scale;
-		}
-
-		// Divider + Footer
-		totalH += 22 * scale;
-		const footerHeight = 68 * scale;
-		totalH += footerHeight + padding;
-
-		// 3. Resize canvas
-		canvas.height = Math.ceil(totalH);
-
-		// 4. Base background
-		ctx.fillStyle = palette.bg;
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-		// Subtle ambient gradients matching Tea House palette
-		const glowTopLeft = ctx.createRadialGradient(
-			width * 0.18,
-			0,
-			0,
-			width * 0.18,
-			0,
-			width * 0.85,
-		);
-		glowTopLeft.addColorStop(0, palette.accentSoft);
-		glowTopLeft.addColorStop(1, palette.accentZero);
-		ctx.fillStyle = glowTopLeft;
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-		const glowBottomRight = ctx.createRadialGradient(
-			width * 0.88,
-			canvas.height * 0.92,
-			0,
-			width * 0.88,
-			canvas.height * 0.92,
-			width * 0.72,
-		);
-		glowBottomRight.addColorStop(0, palette.sageSoft);
-		glowBottomRight.addColorStop(1, palette.sageZero);
-		ctx.fillStyle = glowBottomRight;
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-		// 5. Cover Area
-		if (coverImg) {
-			const imgRatio = coverImg.width / coverImg.height;
-			const targetRatio = width / coverHeight;
-			let sx = 0;
-			let sy = 0;
-			let sWidth = coverImg.width;
-			let sHeight = coverImg.height;
-
-			if (imgRatio > targetRatio) {
-				sHeight = coverImg.height;
-				sWidth = sHeight * targetRatio;
-				sx = (coverImg.width - sWidth) / 2;
-			} else {
-				sWidth = coverImg.width;
-				sHeight = sWidth / targetRatio;
-				sy = (coverImg.height - sHeight) / 2;
-			}
-			ctx.drawImage(
-				coverImg,
-				sx,
-				sy,
-				sWidth,
-				sHeight,
-				0,
-				0,
-				width,
-				coverHeight,
-			);
-
-			// Seamless multi-stop bottom feather into poster background
-			const fade = ctx.createLinearGradient(0, coverHeight - 96 * scale, 0, coverHeight);
-			fade.addColorStop(0, palette.bgTransparent);
-			fade.addColorStop(0.58, theme === "dark" ? "rgba(22, 20, 18, 0.72)" : "rgba(250, 248, 245, 0.72)");
-			fade.addColorStop(1, palette.bg);
-			ctx.fillStyle = fade;
-			ctx.fillRect(0, coverHeight - 96 * scale, width, 96 * scale);
-		} else {
-			// Stylized Tea House decorative header when cover is absent or SVG
-			ctx.save();
-			const grad = ctx.createLinearGradient(0, 0, width, coverHeight);
-			if (theme === "dark") {
-				grad.addColorStop(0, "#241d18");
-				grad.addColorStop(0.55, "#1b1816");
-				grad.addColorStop(1, "#161918");
-			} else {
-				grad.addColorStop(0, "#f8efe7");
-				grad.addColorStop(0.55, "#f5f1ec");
-				grad.addColorStop(1, "#edf4f1");
-			}
-			ctx.fillStyle = grad;
-			ctx.fillRect(0, 0, width, coverHeight);
-
-			// Subtle dot-grid pattern
-			ctx.fillStyle = theme === "dark" ? "rgba(244, 240, 234, 0.06)" : "rgba(28, 25, 23, 0.06)";
-			const step = 18 * scale;
-			for (let gx = step; gx < width; gx += step) {
-				for (let gy = step; gy < coverHeight - 10 * scale; gy += step) {
-					ctx.beginPath();
-					ctx.arc(gx, gy, 1.1 * scale, 0, Math.PI * 2);
-					ctx.fill();
-				}
-			}
-
-			// Accent orb glow
-			const orb = ctx.createRadialGradient(
-				width * 0.78,
-				coverHeight * 0.25,
-				0,
-				width * 0.78,
-				coverHeight * 0.25,
-				150 * scale,
-			);
-			orb.addColorStop(0, palette.accentSoft);
-			orb.addColorStop(1, palette.accentZero);
-			ctx.fillStyle = orb;
-			ctx.fillRect(0, 0, width, coverHeight);
-
-			// Top-left site brand tag
-			ctx.font = `700 ${12 * scale}px ${displayFont}`;
-			ctx.fillStyle = palette.accent;
-			ctx.textAlign = "left";
-			ctx.textBaseline = "middle";
-			ctx.fillText(siteTitle, padding, 34 * scale);
-
-			// Large subtle watermark of title (clamped to contentWidth with padding)
-			ctx.font = `700 ${28 * scale}px ${displayFont}`;
-			ctx.fillStyle = theme === "dark" ? "rgba(244, 240, 234, 0.09)" : "rgba(28, 25, 23, 0.065)";
-			ctx.textAlign = "center";
-			ctx.textBaseline = "middle";
-			ctx.fillText(title, width / 2, coverHeight * 0.56, contentWidth);
-
-			// Seamless bottom fade (same RGB alpha=0 to avoid gray band on light theme)
-			const fade = ctx.createLinearGradient(0, coverHeight - 54 * scale, 0, coverHeight);
-			fade.addColorStop(0, palette.bgTransparent);
-			fade.addColorStop(1, palette.bg);
-			ctx.fillStyle = fade;
-			ctx.fillRect(0, coverHeight - 54 * scale, width, 54 * scale);
-			ctx.restore();
-		}
-
-		// Top subtle accent bar
-		ctx.fillStyle = palette.accent;
-		ctx.fillRect(0, 0, width, 3 * scale);
-
-		// 6. Content Section
-		let drawY = coverHeight + 14 * scale;
-
-		// Date & Host Pill Row
-		const dateText = formatDisplayDate(pubDate);
-		const hostText = formatHost(url);
-		ctx.font = `600 ${11.5 * scale}px ${monoFont}`;
-		const dateMetrics = ctx.measureText(dateText);
-		const pillW = dateMetrics.width + 20 * scale;
-		const pillH = 24 * scale;
-
-		drawRoundedRect(ctx, padding, drawY, pillW, pillH, 6 * scale);
-		ctx.fillStyle = palette.accentSoft;
-		ctx.fill();
-		ctx.strokeStyle =
-			theme === "dark"
-				? "rgba(238, 124, 55, 0.35)"
-				: "rgba(223, 108, 39, 0.28)";
-		ctx.lineWidth = 1 * scale;
-		ctx.stroke();
-
-		ctx.fillStyle = palette.accent;
-		ctx.textAlign = "center";
-		ctx.textBaseline = "middle";
-		ctx.fillText(dateText, padding + pillW / 2, drawY + pillH / 2 + 0.5 * scale);
-
-		if (hostText) {
-			ctx.font = `500 ${11 * scale}px ${monoFont}`;
-			ctx.fillStyle = palette.inkMuted;
-			ctx.textAlign = "right";
-			ctx.textBaseline = "middle";
-			ctx.fillText(hostText, width - padding, drawY + pillH / 2);
-		}
-
-		drawY += pillH + 16 * scale;
-
-		// Title
-		ctx.textAlign = "left";
-		ctx.textBaseline = "top";
-		ctx.font = `700 ${23 * scale}px ${displayFont}`;
-		ctx.fillStyle = palette.ink;
-		titleLines.forEach((line) => {
-			ctx.fillText(line, padding, drawY);
-			drawY += titleLineHeight;
-		});
-		drawY += 12 * scale;
-
-		// Description with sleek accent rail
-		if (descLines.length > 0) {
-			const blockH = descLines.length * descLineHeight;
-			drawRoundedRect(
-				ctx,
-				padding,
-				drawY + 2 * scale,
-				3 * scale,
-				Math.max(16 * scale, blockH - 6 * scale),
-				2 * scale,
-			);
-			ctx.fillStyle = palette.accent;
-			ctx.fill();
-
-			ctx.font = `400 ${13.5 * scale}px ${bodyFont}`;
-			ctx.fillStyle = palette.inkSecondary;
-			descLines.forEach((line) => {
-				ctx.fillText(line, padding + 14 * scale, drawY);
-				drawY += descLineHeight;
-			});
-			drawY += 20 * scale;
-		} else {
-			drawY += 10 * scale;
-		}
-
-		// Divider
-		ctx.beginPath();
-		ctx.strokeStyle = palette.border;
-		ctx.lineWidth = 1 * scale;
-		ctx.moveTo(padding, drawY);
-		ctx.lineTo(width - padding, drawY);
-		ctx.stroke();
-		drawY += 22 * scale;
-
-		// 7. Footer: Author + QR Card
-		const footerY = drawY;
-		const avatarSize = 52 * scale;
-		const avatarY = footerY + (footerHeight - avatarSize) / 2;
-
-		if (avatarImg) {
-			ctx.save();
-			drawRoundedRect(ctx, padding, avatarY, avatarSize, avatarSize, 14 * scale);
-			ctx.clip();
-			ctx.drawImage(avatarImg, padding, avatarY, avatarSize, avatarSize);
-			ctx.restore();
-
-			drawRoundedRect(ctx, padding, avatarY, avatarSize, avatarSize, 14 * scale);
-			ctx.strokeStyle = palette.border;
-			ctx.lineWidth = 1.5 * scale;
-			ctx.stroke();
-		}
-
-		const authorTextX = padding + (avatarImg ? avatarSize + 14 * scale : 0);
-		const centerY = footerY + footerHeight / 2;
-
-		ctx.textAlign = "left";
-		ctx.textBaseline = "middle";
-		ctx.fillStyle = palette.inkMuted;
-		ctx.font = `500 ${11 * scale}px ${bodyFont}`;
-		ctx.fillText(i18n(I18nKey.author), authorTextX, centerY - 12 * scale);
-
-		ctx.fillStyle = palette.ink;
-		ctx.font = `700 ${17 * scale}px ${displayFont}`;
-		ctx.fillText(author, authorTextX, centerY + 11 * scale);
-
-		// Right: Crisp Rounded QR Badge
-		const qrSize = 68 * scale;
-		const qrX = width - padding - qrSize;
-
-		drawRoundedRect(ctx, qrX, footerY, qrSize, qrSize, 10 * scale);
-		ctx.fillStyle = palette.qrBg;
-		ctx.fill();
-		ctx.strokeStyle = palette.border;
-		ctx.lineWidth = 1 * scale;
-		ctx.stroke();
-
-		const qrInner = 58 * scale;
-		const qrPad = (qrSize - qrInner) / 2;
-		if (qrImg) {
-			ctx.drawImage(qrImg, qrX + qrPad, footerY + qrPad, qrInner, qrInner);
-		}
-
-		// Site Title left of QR
-		const siteInfoX = qrX - 14 * scale;
-		ctx.textAlign = "right";
-		ctx.textBaseline = "middle";
-		ctx.fillStyle = palette.inkMuted;
-		ctx.font = `500 ${11 * scale}px ${bodyFont}`;
-		ctx.fillText(i18n(I18nKey.scanToRead), siteInfoX, centerY - 12 * scale);
-
-		ctx.fillStyle = palette.ink;
-		ctx.font = `700 ${15.5 * scale}px ${bodyFont}`;
-		ctx.fillText(siteTitle, siteInfoX, centerY + 11 * scale);
-
-		// Subtle outer frame border
-		ctx.strokeStyle = palette.border;
-		ctx.lineWidth = 2 * scale;
-		ctx.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
-
-		const dataUrl = canvas.toDataURL("image/png");
 		cachedPosters[theme] = dataUrl;
 		if (posterTheme === theme) {
 			posterImage = dataUrl;
 		}
-		generating = false;
 	} catch (error) {
 		console.error("Failed to generate poster:", error);
+	} finally {
 		generating = false;
 	}
 }
@@ -630,17 +120,6 @@ function copyLink() {
 	setTimeout(() => {
 		copied = false;
 	}, 2000);
-}
-
-function portal(node: HTMLElement) {
-	document.body.appendChild(node);
-	return {
-		destroy() {
-			if (node.parentNode) {
-				node.parentNode.removeChild(node);
-			}
-		},
-	};
 }
 </script>
 

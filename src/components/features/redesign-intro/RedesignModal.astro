@@ -1,0 +1,58 @@
+---
+interface Props {
+	siteTitle: string;
+}
+
+const { siteTitle } = Astro.props;
+---
+
+<div
+	id="tea-legacy-modal-backdrop"
+	class="tea-legacy-modal-backdrop"
+	role="dialog"
+	aria-modal="true"
+	aria-labelledby="tea-legacy-modal-title"
+	aria-describedby="tea-legacy-modal-desc"
+>
+	<div id="tea-legacy-modal" class="tea-legacy-modal">
+		<div class="tea-legacy-modal-badge">
+			<span class="tea-legacy-badge-dot"></span>
+			<span>好东西正在来临 · 一个新鲜的新外观</span>
+		</div>
+
+		<div class="tea-legacy-modal-header">
+			<h2 id="tea-legacy-modal-title" class="tea-legacy-modal-title">
+				嗨！向全新的 {siteTitle} 说你好
+			</h2>
+			<p class="tea-legacy-modal-sub">
+				坐回去并放松，一些很棒的更改正在发生
+			</p>
+		</div>
+
+		<p id="tea-legacy-modal-desc" class="tea-legacy-modal-desc">
+			嗨，你好！在你离开的期间，我们一直在幕后努力工作，以为你带来一个你将会爱上的全新的体验。在你可以潜入那些对你来说最重要的事情之前，请给我们的全新样式一次尝试 — 我们保证它值得这次点击！
+		</p>
+
+		<button
+			id="tea-legacy-enter-btn"
+			type="button"
+			class="tea-legacy-enter-btn"
+		>
+			<span>带我去新的样式</span>
+			<svg
+				viewBox="0 0 24 24"
+				width="18"
+				height="18"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2.3"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				class="tea-legacy-enter-arrow"
+			>
+				<path d="M5 12h14"></path>
+				<path d="m13 5 7 7-7 7"></path>
+			</svg>
+		</button>
+	</div>
+</div>

@@ -1,56 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte";
-
-	interface TimeSlot {
-		node: number;
-		startTime: string;
-		endTime: string;
-		timeTable: number;
-	}
-
-	interface CourseSource {
-		id: number;
-		courseName: string;
-		color: string;
-		credit: number;
-		note: string;
-		tableId: number;
-	}
-
-	interface ScheduleItem {
-		id: number;
-		day: number;
-		startWeek: number;
-		endWeek: number;
-		startNode: number;
-		step: number;
-		room: string;
-		teacher: string;
-		type: number;
-		tableId: number;
-		level: number;
-		ownTime: boolean;
-		startTime: string;
-		endTime: string;
-	}
-
-	interface ScheduleConfig {
-		startDate: string;
-		maxWeek: number;
-		nodes: number;
-		showSat: boolean;
-		showSun: boolean;
-		tableName: string;
-	}
-
-	interface ScheduleData {
-		config: ScheduleConfig;
-		timeSlots: TimeSlot[];
-		sources: CourseSource[];
-		schedules: ScheduleItem[];
-	}
-
-	const DAY_NAMES = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+	import {
+		calculateCurrentWeekAndDay,
+		cleanCourseName,
+		getCurrentScheduleStatus,
+	} from "@/utils/schedule/compute";
+	import { loadScheduleData } from "@/utils/schedule/data";
+	import { DAY_NAMES, type ScheduleData } from "@/utils/schedule/types";
 
 	let scheduleData: ScheduleData | null = null;
 	let loading = true;
@@ -59,177 +15,27 @@
 	let currentTimeMinutes = 0;
 	let timer: ReturnType<typeof setInterval> | null = null;
 
-	function cleanCourseName(name: string): string {
-		return name.replace(/[（(][^）)]+[）)]/g, "").trim() || name;
-	}
-
-	function calculateCurrentWeekAndDay() {
+	function refreshTime() {
 		if (!scheduleData) return;
-		const now = new Date();
-		const semesterStart = new Date(
-			scheduleData.config.startDate.replace(/-/g, "/"),
-		);
-		const diffTime = now.getTime() - semesterStart.getTime();
-		const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
-		currentWeek = Math.floor(diffDays / 7) + 1;
-		if (currentWeek < 1) currentWeek = 1;
-		if (currentWeek > scheduleData.config.maxWeek) {
-			currentWeek = scheduleData.config.maxWeek;
-		}
-
-		currentDay = ((now.getDay() + 6) % 7) + 1;
-		currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
-	}
-
-	function getTimeSlot(node: number): TimeSlot | undefined {
-		return scheduleData?.timeSlots.find((t) => t.node === node);
-	}
-
-	function getCourseTimeRange(schedule: ScheduleItem): {
-		start: number;
-		end: number;
-		label: string;
-	} {
-		if (schedule.ownTime && schedule.startTime && schedule.endTime) {
-			const [sh, sm] = schedule.startTime.split(":").map(Number);
-			const [eh, em] = schedule.endTime.split(":").map(Number);
-			return {
-				start: sh * 60 + sm,
-				end: eh * 60 + em,
-				label: `${schedule.startTime}-${schedule.endTime}`,
-			};
-		}
-
-		const startSlot = getTimeSlot(schedule.startNode);
-		const endSlot = getTimeSlot(schedule.startNode + schedule.step - 1);
-		if (!startSlot || !endSlot) return { start: 0, end: 0, label: "" };
-
-		const [sh, sm] = startSlot.startTime.split(":").map(Number);
-		const [eh, em] = endSlot.endTime.split(":").map(Number);
-		return {
-			start: sh * 60 + sm,
-			end: eh * 60 + em,
-			label: `${startSlot.startTime}-${endSlot.endTime}`,
-		};
-	}
-
-	function getCurrentStatus() {
-		if (!scheduleData) return { type: "no-class" as const, totalToday: 0 };
-
-		const courses: Array<{
-			course: CourseSource;
-			schedule: ScheduleItem;
-			isCurrent: boolean;
-			isCompleted: boolean;
-			startMinutes: number;
-			endMinutes: number;
-			timeLabel: string;
-		}> = [];
-
-		scheduleData.schedules.forEach((schedule) => {
-			if (schedule.day !== currentDay) return;
-			if (currentWeek < schedule.startWeek || currentWeek > schedule.endWeek)
-				return;
-
-			const course = scheduleData!.sources.find((c) => c.id === schedule.id);
-			if (!course) return;
-
-			const { start, end, label } = getCourseTimeRange(schedule);
-			courses.push({
-				course,
-				schedule,
-				isCurrent: currentTimeMinutes >= start && currentTimeMinutes < end,
-				isCompleted: currentTimeMinutes >= end,
-				startMinutes: start,
-				endMinutes: end,
-				timeLabel: label,
-			});
-		});
-
-		courses.sort((a, b) => a.startMinutes - b.startMinutes);
-
-		const active = courses.find((c) => c.isCurrent);
-		if (active) {
-			const progress = Math.min(
-				100,
-				Math.max(
-					0,
-					Math.round(
-						((currentTimeMinutes - active.startMinutes) /
-							Math.max(1, active.endMinutes - active.startMinutes)) *
-							100,
-					),
-				),
-			);
-			return {
-				type: "current" as const,
-				course: active.course,
-				schedule: active.schedule,
-				timeLabel: active.timeLabel,
-				progress,
-				totalToday: courses.length,
-			};
-		}
-
-		const upcoming = courses.find((c) => !c.isCompleted && !c.isCurrent);
-		if (upcoming) {
-			return {
-				type: "upcoming" as const,
-				course: upcoming.course,
-				schedule: upcoming.schedule,
-				timeLabel: upcoming.timeLabel,
-				minutesUntil: upcoming.startMinutes - currentTimeMinutes,
-				totalToday: courses.length,
-			};
-		}
-
-		if (courses.length === 0) {
-			return { type: "no-class" as const, totalToday: 0 };
-		}
-
-		return { type: "finished" as const, totalToday: courses.length };
-	}
-
-	async function loadScheduleData() {
-		const cached = (window as any).__teaScheduleCache as
-			| ScheduleData
-			| undefined;
-		if (cached) {
-			scheduleData = cached;
-			calculateCurrentWeekAndDay();
-			loading = false;
-			return;
-		}
-
-		try {
-			const [configRes, timeRes, sourcesRes, mainRes] = await Promise.all([
-				fetch("/schedule/schedule_config.json"),
-				fetch("/schedule/schedule_time.json"),
-				fetch("/schedule/schedule_sources.json"),
-				fetch("/schedule/schedule_main.json"),
-			]);
-
-			const [config, timeSlots, sources, schedules] = await Promise.all([
-				configRes.json(),
-				timeRes.json(),
-				sourcesRes.json(),
-				mainRes.json(),
-			]);
-
-			scheduleData = { config, timeSlots, sources, schedules };
-			(window as any).__teaScheduleCache = scheduleData;
-			calculateCurrentWeekAndDay();
-		} catch (error) {
-			console.error("Failed to load schedule data:", error);
-		} finally {
-			loading = false;
-		}
+		const timeState = calculateCurrentWeekAndDay(scheduleData);
+		currentWeek = timeState.currentWeek;
+		currentDay = timeState.currentDay;
+		currentTimeMinutes = timeState.currentTimeMinutes;
 	}
 
 	onMount(() => {
-		loadScheduleData();
-		timer = setInterval(calculateCurrentWeekAndDay, 60000);
+		loadScheduleData()
+			.then((data) => {
+				scheduleData = data;
+				refreshTime();
+			})
+			.catch((error) => {
+				console.error("Failed to load schedule data:", error);
+			})
+			.finally(() => {
+				loading = false;
+			});
+		timer = setInterval(refreshTime, 60000);
 	});
 
 	onDestroy(() => {
@@ -237,7 +43,12 @@
 	});
 
 	$: status = scheduleData
-		? (currentTimeMinutes, currentWeek, currentDay, getCurrentStatus())
+		? getCurrentScheduleStatus(
+				scheduleData,
+				currentWeek,
+				currentDay,
+				currentTimeMinutes,
+			)
 		: null;
 </script>
 

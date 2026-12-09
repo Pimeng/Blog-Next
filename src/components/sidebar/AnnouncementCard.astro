@@ -1,0 +1,43 @@
+---
+import { announcementConfig } from "@/config";
+import { url } from "@/utils/url-utils";
+---
+
+<section class="tea-card p-4 space-y-2">
+	<div class="flex items-center gap-2">
+		<span class="w-1.5 h-3.5 rounded-full bg-[var(--amber-vivid)]"></span>
+		<h2 class="text-xs font-bold text-[var(--ink)]">
+			{announcementConfig.title}
+		</h2>
+	</div>
+	<p class="text-xs text-[var(--ink-secondary)] leading-relaxed">
+		{announcementConfig.content}
+	</p>
+	{
+		announcementConfig.link?.enable && (
+			<a
+				href={
+					announcementConfig.link.external
+						? announcementConfig.link.url
+						: url(announcementConfig.link.url)
+				}
+				target={announcementConfig.link.external ? "_blank" : undefined}
+				rel={
+					announcementConfig.link.external ? "noopener noreferrer" : undefined
+				}
+				class="inline-flex items-center gap-1 text-xs font-medium text-[var(--amber)] hover:underline group"
+			>
+				<span>{announcementConfig.link.text}</span>
+				<svg
+					class="w-3 h-3 transition-transform duration-200 group-hover:translate-x-0.5"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+				>
+					<path d="M5 12h14M13 5l7 7-7 7" />
+				</svg>
+			</a>
+		)
+	}
+</section>

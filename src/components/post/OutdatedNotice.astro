@@ -1,0 +1,45 @@
+---
+interface Props {
+	lastModifiedIso: string;
+	lastModifiedStr: string;
+	outdatedThreshold: number;
+	daysAgoTemplate: string;
+}
+
+const { lastModifiedIso, lastModifiedStr, outdatedThreshold, daysAgoTemplate } =
+	Astro.props;
+---
+
+<div
+	id="outdated-card"
+	class="hidden mt-5 rounded-xl border border-[var(--amber-border)] bg-[var(--amber-soft)] px-4 py-3 text-xs text-[var(--ink-secondary)]"
+	data-date={lastModifiedIso}
+	data-threshold={outdatedThreshold}
+>
+	<span class="font-semibold text-[var(--amber)]">时效提示：</span>
+	本文最后更新于 <span class="font-mono">{lastModifiedStr}</span>
+	<span id="days-ago-text" data-template={daysAgoTemplate} />
+	，部分步骤或信息可能已随时间变化，请注意甄别。
+</div>
+
+<script>
+	import dayjs from "dayjs";
+
+	function checkOutdated() {
+		const card = document.getElementById("outdated-card");
+		if (!card) return;
+		const lastMod = dayjs(card.dataset.date);
+		const daysDiff = dayjs().diff(lastMod, "day");
+		const threshold = Number(card.dataset.threshold || 30);
+		if (daysDiff >= threshold) {
+			card.classList.remove("hidden");
+			const textEl = document.getElementById("days-ago-text");
+			if (textEl && textEl.dataset.template) {
+				textEl.textContent = `（${textEl.dataset.template.replace("{days}", String(daysDiff))}）`;
+			}
+		}
+	}
+
+	checkOutdated();
+	document.addEventListener("astro:page-load", checkOutdated);
+</script>

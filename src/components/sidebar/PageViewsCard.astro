@@ -1,0 +1,56 @@
+---
+import { Icon } from "astro-icon/components";
+---
+
+<section
+	id="tea-page-views-card"
+	class="tea-card p-4 space-y-2.5"
+>
+	<div class="flex items-center justify-between gap-2">
+		<div class="flex items-center gap-2 min-w-0">
+			<span class="w-1.5 h-3.5 rounded-full bg-[var(--sage-vivid)] shrink-0"></span>
+			<h2 class="text-xs font-bold text-[var(--ink)] truncate">本页浏览</h2>
+		</div>
+		<span
+			id="tea-page-views-route"
+			class="text-[0.68rem] px-1.5 py-0.5 rounded bg-[var(--sage-soft)] text-[var(--sage)] font-medium truncate max-w-[112px]"
+		>
+			首页
+		</span>
+	</div>
+
+	<div class="grid grid-cols-2 gap-1.5">
+		<div class="rounded-lg px-2.5 py-2 bg-[var(--bg-subtle)]/75 flex items-center justify-between gap-1.5">
+			<span class="inline-flex items-center gap-1 text-[0.7rem] text-[var(--ink-muted)]">
+				<Icon
+					name="material-symbols:visibility-outline-rounded"
+					class="text-sm text-[var(--accent)] shrink-0"
+					is:inline
+				/>
+				<span>浏览</span>
+			</span>
+			<span
+				id="tea-current-pageviews"
+				class="font-mono text-xs font-bold text-[var(--ink)] transition-opacity duration-200"
+			>
+				—
+			</span>
+		</div>
+		<div class="rounded-lg px-2.5 py-2 bg-[var(--bg-subtle)]/75 flex items-center justify-between gap-1.5">
+			<span class="inline-flex items-center gap-1 text-[0.7rem] text-[var(--ink-muted)]">
+				<Icon
+					name="material-symbols:person-outline-rounded"
+					class="text-sm text-[var(--slate)] shrink-0"
+					is:inline
+				/>
+				<span>访客</span>
+			</span>
+			<span
+				id="tea-current-visitors"
+				class="font-mono text-xs font-bold text-[var(--ink)] transition-opacity duration-200"
+			>
+				—
+			</span>
+		</div>
+	</div>
+</section>

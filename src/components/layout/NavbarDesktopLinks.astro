@@ -1,0 +1,93 @@
+---
+import { Icon } from "astro-icon/components";
+import { LinkPresets } from "@/constants/link-presets";
+import type { NavBarLink } from "@/types/config";
+import { url } from "@/utils/url-utils";
+
+interface Props {
+	links: NavBarLink[];
+}
+
+const { links } = Astro.props;
+---
+
+<nav aria-label="主导航" class="hidden md:flex items-center gap-1">
+	{
+		links.map((item) => {
+			const hasChildren = item.children && item.children.length > 0;
+
+			if (hasChildren) {
+				return (
+					<div class="relative group">
+						<button
+							type="button"
+							class="px-3 py-1.5 rounded-lg text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-colors inline-flex items-center gap-1 cursor-pointer"
+						>
+							<span>{item.name}</span>
+							<svg
+								class="w-3.5 h-3.5 text-[var(--ink-muted)] transition-transform group-hover:rotate-180"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<path d="M6 9l6 6 6-6" />
+							</svg>
+						</button>
+						<div class="absolute left-0 top-full pt-2 opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 transition-all duration-150 z-50">
+							<div class="min-w-44 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-md)] p-1.5">
+								{item.children?.map((child) => {
+									const resolved =
+										typeof child === "number" ? LinkPresets[child] : child;
+									return (
+										<a
+											href={resolved.external ? resolved.url : url(resolved.url)}
+											target={resolved.external ? "_blank" : undefined}
+											rel={
+												resolved.external ? "noopener noreferrer" : undefined
+											}
+											class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:bg-[var(--bg-subtle)] transition-colors"
+										>
+											<span class="flex items-center gap-2">
+												{resolved.icon && (
+													<Icon name={resolved.icon} class="text-base" is:inline />
+												)}
+												<span>{resolved.name}</span>
+											</span>
+											{resolved.external && (
+												<svg
+													class="w-3 h-3 text-[var(--ink-faint)]"
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="2"
+												>
+													<path d="M7 17L17 7M7 7h10v10" />
+												</svg>
+											)}
+										</a>
+									);
+								})}
+							</div>
+						</div>
+					</div>
+				);
+			}
+
+			const linkHref = item.external ? item.url : url(item.url);
+
+			return (
+				<a
+					href={linkHref}
+					data-nav-link={!item.external ? linkHref : undefined}
+					data-astro-prefetch={!item.external ? "viewport" : undefined}
+					target={item.external ? "_blank" : undefined}
+					rel={item.external ? "noopener noreferrer" : undefined}
+					class="tea-nav-link px-3 py-1.5 rounded-lg text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-colors"
+				>
+					{item.name}
+				</a>
+			);
+		})
+	}
+</nav>

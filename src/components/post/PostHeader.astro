@@ -1,0 +1,112 @@
+---
+import { getCategoryUrl, getTagUrl, url } from "@utils/url-utils";
+import { Icon } from "astro-icon/components";
+import { formatDateToYYYYMMDD } from "@/utils/date-utils";
+
+interface Props {
+	category?: string | null;
+	pinned?: boolean;
+	title: string;
+	description?: string;
+	published: Date;
+	updated?: Date;
+	words: number;
+	tags?: string[];
+}
+
+const {
+	category,
+	pinned,
+	title,
+	description,
+	published,
+	updated,
+	words,
+	tags = [],
+} = Astro.props;
+---
+
+<header class="space-y-3.5 pb-6 border-b border-[var(--border)]">
+	<!-- Breadcrumb -->
+	<div class="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted)]">
+		<a href={url("/")} class="hover:text-[var(--accent)] transition-colors">
+			首页
+		</a>
+		<span>/</span>
+		{
+			category ? (
+				<a
+					href={getCategoryUrl(category)}
+					class="hover:text-[var(--accent)] transition-colors"
+				>
+					{category}
+				</a>
+			) : (
+				<span>文章</span>
+			)
+		}
+		{
+			pinned && (
+				<span class="px-2 py-0.5 rounded-full text-[0.7rem] font-semibold bg-[var(--accent-soft)] text-[var(--accent)]">
+					置顶
+				</span>
+			)
+		}
+	</div>
+
+	<!-- Title -->
+	<h1
+		data-pagefind-body
+		data-pagefind-weight="10"
+		data-pagefind-meta="title"
+		class="text-2xl sm:text-3xl font-bold leading-tight tracking-tight text-[var(--ink)]"
+	>
+		{title}
+	</h1>
+
+	{
+		description && (
+			<p class="text-sm sm:text-base text-[var(--ink-secondary)] leading-relaxed">
+				{description}
+			</p>
+		)
+	}
+
+	<!-- Metadata Bar (No reading duration) -->
+	<div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--ink-muted)] font-mono">
+		<span class="inline-flex items-center gap-1.5">
+			<Icon name="material-symbols:calendar-today-outline-rounded" class="text-sm text-[var(--slate)]" />
+			<time datetime={published.toISOString()}>
+				{formatDateToYYYYMMDD(published)}
+			</time>
+		</span>
+		{
+			updated && updated.getTime() !== published.getTime() && (
+				<span class="inline-flex items-center gap-1.5">
+					<Icon name="material-symbols:edit-calendar-outline-rounded" class="text-sm text-[var(--sage)]" />
+					<span>更新 {formatDateToYYYYMMDD(updated)}</span>
+				</span>
+			)
+		}
+		<span class="inline-flex items-center gap-1.5">
+			<Icon name="material-symbols:notes-rounded" class="text-sm text-[var(--amber)]" />
+			<span>{words} 字</span>
+		</span>
+	</div>
+
+	<!-- Tags -->
+	{
+		tags.length > 0 && (
+			<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+				{tags.map((tag) => (
+					<a
+						href={getTagUrl(tag)}
+						class="text-xs px-2.5 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-secondary)] border border-[var(--border)] hover:border-[var(--slate-border)] hover:text-[var(--slate)] hover:bg-[var(--slate-soft)] transition-colors"
+					>
+						#{tag}
+					</a>
+				))}
+			</div>
+		)
+	}
+</header>

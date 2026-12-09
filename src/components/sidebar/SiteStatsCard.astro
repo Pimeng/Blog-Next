@@ -1,0 +1,140 @@
+---
+import { Icon } from "astro-icon/components";
+import UmamiStat from "@/components/analytics/UmamiStat.astro";
+import { siteConfig } from "@/config";
+import { url } from "@/utils/url-utils";
+
+interface Props {
+	postsCount: number;
+	categoriesCount: number;
+	tagsCount: number;
+	totalWords: number;
+	startDate: string;
+	lastPostIso: string;
+}
+
+const {
+	postsCount,
+	categoriesCount,
+	tagsCount,
+	totalWords,
+	startDate,
+	lastPostIso,
+} = Astro.props;
+---
+
+<section class="tea-card p-4 space-y-2.5">
+	<div class="flex items-center gap-2">
+		<span class="w-1.5 h-3.5 rounded-full bg-[var(--slate-vivid)]"></span>
+		<h2 class="text-xs font-bold text-[var(--ink)]">站点统计</h2>
+	</div>
+
+	<!-- Quick 3-column counts with distinct derived hues -->
+	<div class="grid grid-cols-3 gap-1.5 text-center">
+		<a
+			href={url("/archive/")}
+			class="rounded-lg py-1.5 bg-[var(--bg-subtle)]/75 hover:bg-[var(--accent-soft)] transition-colors group"
+		>
+			<div class="font-mono text-sm font-bold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
+				{postsCount}
+			</div>
+			<div class="text-[0.68rem] text-[var(--ink-muted)]">文章</div>
+		</a>
+		<a
+			href={url("/archive/")}
+			class="rounded-lg py-1.5 bg-[var(--bg-subtle)]/75 hover:bg-[var(--slate-soft)] transition-colors group"
+		>
+			<div class="font-mono text-sm font-bold text-[var(--ink)] group-hover:text-[var(--slate)] transition-colors">
+				{categoriesCount}
+			</div>
+			<div class="text-[0.68rem] text-[var(--ink-muted)]">分类</div>
+		</a>
+		<a
+			href={url("/archive/")}
+			class="rounded-lg py-1.5 bg-[var(--bg-subtle)]/75 hover:bg-[var(--sage-soft)] transition-colors group"
+		>
+			<div class="font-mono text-sm font-bold text-[var(--ink)] group-hover:text-[var(--sage)] transition-colors">
+				{tagsCount}
+			</div>
+			<div class="text-[0.68rem] text-[var(--ink-muted)]">标签</div>
+		</a>
+	</div>
+
+	<!-- Detailed Stats Rows -->
+	<div class="space-y-1.5 pt-2 border-t border-[var(--border)] text-xs">
+		<div class="flex items-center justify-between text-[var(--ink-muted)]">
+			<span class="inline-flex items-center gap-1.5">
+				<Icon name="material-symbols:text-ad-outline-rounded" class="text-sm text-[var(--amber)]" is:inline />
+				<span>总字数</span>
+			</span>
+			<span class="font-mono font-medium text-[var(--ink-secondary)]">
+				{totalWords.toLocaleString()}
+			</span>
+		</div>
+
+		<div class="flex items-center justify-between text-[var(--ink-muted)]">
+			<span class="inline-flex items-center gap-1.5">
+				<Icon name="material-symbols:calendar-clock-outline" class="text-sm text-[var(--sage)]" is:inline />
+				<span>运行天数</span>
+			</span>
+			<span
+				data-tea-uptime
+				data-start={startDate}
+				class="font-mono font-medium text-[var(--ink-secondary)]"
+			>
+				— 天
+			</span>
+		</div>
+
+		{
+			lastPostIso && (
+				<div class="flex items-center justify-between text-[var(--ink-muted)]">
+					<span class="inline-flex items-center gap-1.5">
+						<Icon name="mingcute:heartbeat-line" class="text-sm text-[var(--rose)]" is:inline />
+						<span>最近更新</span>
+					</span>
+					<span
+						data-tea-last-update
+						data-last-post={lastPostIso}
+						class="font-mono font-medium text-[var(--ink-secondary)]"
+					>
+						—
+					</span>
+				</div>
+			)
+		}
+
+		{
+			siteConfig.analytics?.umamiAnalytics?.websiteId && (
+				<>
+					<div class="flex items-center justify-between text-[var(--ink-muted)]">
+						<span class="inline-flex items-center gap-1.5">
+							<Icon name="material-symbols:query-stats-rounded" class="text-sm text-[var(--slate)]" is:inline />
+							<span>总浏览量</span>
+						</span>
+						<UmamiStat
+							path=""
+							metric="pageviews"
+							icon="material-symbols:visibility-outline-rounded"
+							iconWrapperClass="hidden"
+							textClass="font-mono font-medium text-[var(--ink-secondary)] text-xs"
+						/>
+					</div>
+					<div class="flex items-center justify-between text-[var(--ink-muted)]">
+						<span class="inline-flex items-center gap-1.5">
+							<Icon name="material-symbols:groups-outline-rounded" class="text-sm text-[var(--accent)]" is:inline />
+							<span>总访客数</span>
+						</span>
+						<UmamiStat
+							path=""
+							metric="visitors"
+							icon="material-symbols:groups-outline-rounded"
+							iconWrapperClass="hidden"
+							textClass="font-mono font-medium text-[var(--ink-secondary)] text-xs"
+						/>
+					</div>
+				</>
+			)
+		}
+	</div>
+</section>

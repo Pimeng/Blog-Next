@@ -1,0 +1,70 @@
+---
+import SharePoster from "@components/misc/SharePoster.svelte";
+import I18nKey from "@i18n/i18nKey";
+import { i18n } from "@i18n/translation";
+import { url } from "@utils/url-utils";
+import { Icon } from "astro-icon/components";
+import { profileConfig, siteConfig, sponsorConfig } from "@/config";
+
+interface Props {
+	title: string;
+	description: string;
+	pubDate: string;
+	posterCoverUrl: string | null;
+	pageUrl: string;
+	posterAvatarUrl: string | null;
+}
+
+const {
+	title,
+	description,
+	pubDate,
+	posterCoverUrl,
+	pageUrl,
+	posterAvatarUrl,
+} = Astro.props;
+
+const showShare = Boolean(siteConfig.sharePoster);
+const showSponsor = Boolean(
+	sponsorConfig.showButtonInPost && siteConfig.pages.sponsor,
+);
+---
+
+{
+	(showShare || showSponsor) && (
+		<div class="mt-10 pt-6 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+			<div>
+				<h3 class="text-sm font-bold text-[var(--ink)]">
+					觉得这篇文章有帮助吗？
+				</h3>
+				<p class="text-xs text-[var(--ink-muted)] mt-0.5">
+					欢迎生成分享海报转发给朋友，或者请皮梦喝一杯茶~
+				</p>
+			</div>
+			<div class="flex flex-wrap items-center gap-2.5">
+				{showShare && (
+					<SharePoster
+						client:visible
+						title={title}
+						author={profileConfig.name}
+						description={description}
+						pubDate={pubDate}
+						coverImage={posterCoverUrl}
+						url={pageUrl}
+						siteTitle={siteConfig.title}
+						avatar={posterAvatarUrl}
+					/>
+				)}
+				{showSponsor && (
+					<a
+						href={url("/sponsor/")}
+						class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent-vivid)] text-white text-xs font-semibold hover:bg-[var(--accent-hover)] transition-colors"
+					>
+						<Icon name="material-symbols:favorite" class="text-sm" />
+						<span>{i18n(I18nKey.sponsor)}</span>
+					</a>
+				)}
+			</div>
+		</div>
+	)
+}

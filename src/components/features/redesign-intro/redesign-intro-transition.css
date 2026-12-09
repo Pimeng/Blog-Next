@@ -1,0 +1,321 @@
+/* --- Layer 2: Unclosable Redesign Modal --- */
+.tea-legacy-modal-backdrop {
+	position: absolute;
+	inset: 0;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 1.25rem;
+	background: rgb(16 18 28 / 0.32);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.42s ease;
+}
+
+.tea-legacy-root[data-modal-open="true"] .tea-legacy-modal-backdrop {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.tea-legacy-modal-backdrop.is-hidden {
+	display: none !important;
+}
+
+.tea-legacy-modal {
+	width: 100%;
+	max-width: 27.5rem;
+	padding: 1.75rem 1.75rem 1.6rem;
+	border-radius: 1.35rem;
+	background: rgb(252 250 247 / 0.94);
+	border: 1px solid rgb(238 124 55 / 0.24);
+	backdrop-filter: blur(20px);
+	box-shadow:
+		0 24px 64px -16px rgb(18 16 14 / 0.34),
+		0 0 0 1px rgb(255 255 255 / 0.65) inset;
+	color: #1c1917;
+	transform: translateY(18px) scale(0.95);
+	opacity: 0;
+	transition:
+		transform 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 0.4s ease;
+}
+
+html.dark .tea-legacy-modal {
+	background: rgb(29 26 24 / 0.94);
+	border-color: rgb(238 124 55 / 0.32);
+	box-shadow:
+		0 28px 72px -16px rgb(0 0 0 / 0.65),
+		0 0 0 1px rgb(255 255 255 / 0.06) inset;
+	color: #f0ece6;
+}
+
+.tea-legacy-root[data-modal-open="true"] .tea-legacy-modal {
+	transform: translateY(0) scale(1);
+	opacity: 1;
+}
+
+.tea-legacy-root[data-flooding="true"] .tea-legacy-modal {
+	opacity: 0;
+	transform: scale(0.96);
+	transition:
+		opacity 0.22s ease,
+		transform 0.22s ease;
+}
+
+.tea-legacy-modal-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	padding: 0.28rem 0.72rem;
+	border-radius: 999px;
+	font-size: 0.74rem;
+	font-weight: 600;
+	color: #df6c27;
+	background: rgb(238 124 55 / 0.12);
+	border: 1px solid rgb(238 124 55 / 0.26);
+	margin-bottom: 1.1rem;
+}
+
+html.dark .tea-legacy-modal-badge {
+	color: #f59457;
+	background: rgb(238 124 55 / 0.16);
+}
+
+.tea-legacy-badge-dot {
+	width: 0.45rem;
+	height: 0.45rem;
+	border-radius: 999px;
+	background: var(--legacy-new-accent);
+	box-shadow: 0 0 0 3px rgb(238 124 55 / 0.24);
+}
+
+.tea-legacy-modal-header {
+	margin-bottom: 0.95rem;
+}
+
+.tea-legacy-modal-title {
+	margin: 0;
+	font-size: 1.25rem;
+	font-weight: 700;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+}
+
+.tea-legacy-modal-sub {
+	margin: 0.2rem 0 0;
+	font-size: 0.82rem;
+	color: #7f766d;
+}
+
+html.dark .tea-legacy-modal-sub {
+	color: #9b928a;
+}
+
+.tea-legacy-modal-desc {
+	margin: 0 0 1.4rem;
+	font-size: 0.9rem;
+	line-height: 1.7;
+	color: #544d47;
+}
+
+html.dark .tea-legacy-modal-desc {
+	color: #c2bbb3;
+}
+
+.tea-legacy-enter-btn {
+	width: 100%;
+	height: 3rem;
+	padding: 0 1.25rem;
+	border: none;
+	border-radius: 0.85rem;
+	background: var(--legacy-new-accent);
+	color: #ffffff;
+	font-family: inherit;
+	font-size: 0.96rem;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	cursor: pointer;
+	box-shadow: 0 10px 26px -6px rgb(238 124 55 / 0.52);
+	transition:
+		background-color 0.2s ease,
+		transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 0.2s ease;
+}
+
+.tea-legacy-enter-btn:hover {
+	background: var(--legacy-new-accent-hover);
+	transform: translateY(-1px);
+	box-shadow: 0 14px 30px -6px rgb(238 124 55 / 0.62);
+}
+
+.tea-legacy-enter-btn:active {
+	transform: scale(0.985);
+}
+
+.tea-legacy-enter-btn:focus-visible {
+	outline: 2px solid var(--legacy-new-accent);
+	outline-offset: 3px;
+}
+
+.tea-legacy-enter-btn:hover .tea-legacy-enter-arrow {
+	transform: translateX(3px);
+}
+
+.tea-legacy-enter-arrow {
+	transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes teaLegacyBtnNudge {
+	0%,
+	100% {
+		transform: scale(1);
+	}
+	35% {
+		transform: scale(1.03);
+		box-shadow: 0 12px 32px -4px rgb(238 124 55 / 0.72);
+	}
+	70% {
+		transform: scale(0.99);
+	}
+}
+
+.tea-legacy-enter-btn.is-nudged {
+	animation: teaLegacyBtnNudge 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --- Layer 3: Full-screen Color Flood Transition --- */
+@property --tea-flood-hole {
+	syntax: "<length>";
+	initial-value: 0px;
+	inherits: false;
+}
+
+@keyframes teaFloodIrisReveal {
+	from {
+		--tea-flood-hole: 0px;
+	}
+	to {
+		--tea-flood-hole: var(--tea-flood-hole-end, 2200px);
+	}
+}
+
+/* Subtle settle-in for the newly revealed blog page underneath */
+html[data-tea-legacy-intro="revealing"] body > header,
+html[data-tea-legacy-intro="revealing"] body > main,
+html[data-tea-legacy-intro="revealing"] body > footer {
+	animation: teaNewPageSettle 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes teaNewPageSettle {
+	from {
+		opacity: 0.72;
+		transform: scale(0.975) translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1) translateY(0);
+	}
+}
+
+.tea-legacy-flood {
+	position: fixed;
+	inset: 0;
+	z-index: 30;
+	background: var(--legacy-new-accent);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+	opacity: 0;
+	clip-path: circle(0px at 50% 50%);
+	will-change: clip-path, opacity, mask-image, -webkit-mask-image;
+}
+
+.tea-legacy-flood.is-expanding {
+	opacity: 1;
+	pointer-events: auto;
+	transition: clip-path 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tea-legacy-flood.is-revealing {
+	--tea-flood-hole: 0px;
+	pointer-events: none;
+	-webkit-mask-image: radial-gradient(
+		circle at 50% 50%,
+		transparent calc(var(--tea-flood-hole) - var(--tea-flood-feather, 110px)),
+		#000 var(--tea-flood-hole)
+	);
+	mask-image: radial-gradient(
+		circle at 50% 50%,
+		transparent calc(var(--tea-flood-hole) - var(--tea-flood-feather, 110px)),
+		#000 var(--tea-flood-hole)
+	);
+	animation: teaFloodIrisReveal 0.76s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tea-legacy-flood-brand {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.65rem;
+	color: #ffffff;
+	text-align: center;
+	opacity: 0;
+	transform: translateY(12px) scale(0.96);
+	transition:
+		opacity 0.32s ease,
+		transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tea-legacy-flood-brand.is-visible {
+	opacity: 1;
+	transform: translateY(0) scale(1);
+}
+
+.tea-legacy-flood-brand.is-leaving {
+	opacity: 0;
+	transform: translateY(-8px) scale(1.03);
+	transition:
+		opacity 0.24s ease,
+		transform 0.28s ease;
+}
+
+.tea-legacy-flood-title {
+	font-size: 1.5rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+}
+
+.tea-legacy-flood-sub {
+	font-size: 0.86rem;
+	opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tea-legacy-stage,
+	.tea-legacy-modal-backdrop,
+	.tea-legacy-modal,
+	.tea-legacy-flood,
+	.tea-legacy-flood-brand {
+		transition-duration: 0.18s !important;
+	}
+
+	.tea-legacy-flood.is-revealing {
+		animation: none !important;
+		-webkit-mask-image: none !important;
+		mask-image: none !important;
+		opacity: 0;
+		transition: opacity 0.2s ease !important;
+	}
+
+	html[data-tea-legacy-intro="revealing"] body > header,
+	html[data-tea-legacy-intro="revealing"] body > main,
+	html[data-tea-legacy-intro="revealing"] body > footer {
+		animation: none !important;
+	}
+}

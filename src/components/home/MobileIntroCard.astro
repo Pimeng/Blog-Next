@@ -1,0 +1,61 @@
+---
+import { Icon } from "astro-icon/components";
+import ScheduleStatus from "@/components/schedule/ScheduleStatus.svelte";
+import { profileConfig, siteConfig } from "@/config";
+import { url } from "@/utils/url-utils";
+---
+
+<!-- Compact Mobile-Only Intro + Schedule -->
+<div class="lg:hidden space-y-3 tea-reveal">
+	<section class="tea-card p-4 flex items-center justify-between gap-3">
+		<div class="flex items-center gap-3 min-w-0">
+			<img
+				src={
+					profileConfig.avatar?.startsWith("/")
+						? url(profileConfig.avatar)
+						: profileConfig.avatar
+				}
+				alt={profileConfig.name}
+				width="44"
+				height="44"
+				decoding="async"
+				class="w-11 h-11 rounded-xl object-cover ring-1 ring-[var(--border)] shrink-0"
+			/>
+			<div class="min-w-0">
+				<div class="font-bold text-sm text-[var(--ink)] truncate">
+					{siteConfig.title}
+				</div>
+				<p class="text-xs text-[var(--ink-muted)] truncate">
+					{profileConfig.bio}
+				</p>
+			</div>
+		</div>
+		<div class="flex items-center gap-1 shrink-0">
+			{
+				profileConfig.links.slice(0, 3).map((link) => {
+					const isExternal =
+						link.url.startsWith("http") || link.url.startsWith("mailto:");
+					return (
+						<a
+							href={isExternal ? link.url : url(link.url)}
+							target={link.url.startsWith("http") ? "_blank" : undefined}
+							rel={
+								link.url.startsWith("http")
+									? "noopener noreferrer"
+									: undefined
+							}
+							aria-label={link.name}
+							class="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
+						>
+							<Icon name={link.icon} class="text-sm" is:inline />
+						</a>
+					);
+				})
+			}
+		</div>
+	</section>
+
+	<div class="xl:hidden">
+		<ScheduleStatus client:media="(max-width: 1279px)" />
+	</div>
+</div>

@@ -1,0 +1,74 @@
+---
+import { Icon } from "astro-icon/components";
+import { LinkPresets } from "@/constants/link-presets";
+import type { NavBarLink } from "@/types/config";
+import { url } from "@/utils/url-utils";
+
+interface Props {
+	links: NavBarLink[];
+}
+
+const { links } = Astro.props;
+---
+
+<div
+	id="tea-mobile-drawer"
+	data-open="false"
+	class="tea-accordion-body md:hidden border-t border-transparent data-[open=true]:border-[var(--border)] bg-[var(--surface)]"
+>
+	<div class="tea-accordion-inner">
+		<div class="tea-shell py-3 flex flex-col gap-1">
+			{
+				links.map((item) => {
+					const hasChildren = item.children && item.children.length > 0;
+					if (hasChildren) {
+						return (
+							<div class="pt-1 mt-1 border-t border-[var(--border)]">
+								<div class="px-3 py-1 text-xs font-medium text-[var(--ink-muted)]">
+									{item.name}
+								</div>
+								<div class="flex flex-wrap gap-1.5 px-2 py-1">
+									{item.children?.map((child) => {
+										const resolved =
+											typeof child === "number" ? LinkPresets[child] : child;
+										return (
+											<a
+												href={
+													resolved.external ? resolved.url : url(resolved.url)
+												}
+												target={resolved.external ? "_blank" : undefined}
+												rel={
+													resolved.external ? "noopener noreferrer" : undefined
+												}
+												class="tea-pill"
+											>
+												{resolved.icon && (
+													<Icon name={resolved.icon} class="text-sm" is:inline />
+												)}
+												<span>{resolved.name}</span>
+											</a>
+										);
+									})}
+								</div>
+							</div>
+						);
+					}
+
+					const linkHref = item.external ? item.url : url(item.url);
+
+					return (
+						<a
+							href={linkHref}
+							data-nav-link={!item.external ? linkHref : undefined}
+							target={item.external ? "_blank" : undefined}
+							rel={item.external ? "noopener noreferrer" : undefined}
+							class="tea-nav-link px-3 py-2 rounded-lg text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] transition-colors"
+						>
+							{item.name}
+						</a>
+					);
+				})
+			}
+		</div>
+	</div>
+</div>

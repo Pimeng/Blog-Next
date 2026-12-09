@@ -1,0 +1,231 @@
+type SortMode = "latest" | "oldest" | "views" | "views-asc";
+
+export function initHomeFeed(): void {
+	const stream = document.getElementById("tea-post-stream");
+	const catBar = document.getElementById("tea-cat-filters");
+	const sortControl = document.getElementById("tea-sort-control");
+	const sortTrigger = document.getElementById("tea-sort-trigger");
+	const sortMenu = document.getElementById("tea-sort-menu");
+	const sortLabel = document.getElementById("tea-sort-label");
+	const sentinel = document.getElementById("tea-feed-sentinel");
+	const statusEl = document.getElementById("tea-feed-status");
+
+	if (
+		!stream ||
+		!catBar ||
+		!sortControl ||
+		!sortTrigger ||
+		!sortMenu ||
+		!sortLabel ||
+		!sentinel ||
+		!statusEl ||
+		stream.dataset.bound === "true"
+	) {
+		return;
+	}
+	stream.dataset.bound = "true";
+
+	const BATCH_SIZE = Number(stream.dataset.batchSize || 6);
+	const cards = Array.from(
+		stream.querySelectorAll<HTMLElement>("[data-post-card]"),
+	);
+	let activeCategory = "";
+	let visibleLimit = BATCH_SIZE;
+	const viewsCache = new Map<string, number>();
+
+	function getMatchingCards(): HTMLElement[] {
+		return cards.filter(
+			(c) => !activeCategory || (c.dataset.category || "") === activeCategory,
+		);
+	}
+
+	function applyVisibility(): void {
+		const matching = getMatchingCards();
+		const matchSet = new Set(matching);
+		let shown = 0;
+		const newlyRevealed: HTMLElement[] = [];
+
+		cards.forEach((card) => {
+			if (!matchSet.has(card)) {
+				card.classList.add("hidden");
+				return;
+			}
+			if (shown < visibleLimit) {
+				const wasHidden = card.classList.contains("hidden");
+				card.classList.remove("hidden");
+				if (wasHidden) {
+					card.style.setProperty("--stagger", String(shown % BATCH_SIZE));
+					card.classList.remove("tea-card-enter");
+					newlyRevealed.push(card);
+				}
+				shown += 1;
+			} else {
+				card.classList.add("hidden");
+			}
+		});
+
+		if (newlyRevealed.length > 0) {
+			requestAnimationFrame(() => {
+				newlyRevealed.forEach((card) => card.classList.add("tea-card-enter"));
+			});
+		}
+
+		if (matching.length === 0) {
+			statusEl!.textContent = "该分类下暂无文章";
+		} else if (shown >= matching.length) {
+			statusEl!.textContent = `已全部加载 · 共 ${matching.length} 篇`;
+		} else {
+			statusEl!.textContent = `下滑加载更多（${shown} / ${matching.length}）`;
+		}
+
+		window.FireflyUmamiStats?.init(stream ?? undefined);
+	}
+
+	async function fetchViewsForAllCards(): Promise<void> {
+		const statsApi = window.FireflyUmamiStats;
+		await Promise.all(
+			cards.map(async (card) => {
+				const postPath = card.dataset.postPath || "";
+				if (!postPath || viewsCache.has(postPath)) return;
+
+				const statVal = card
+					.querySelector("[data-umami-stat-value]")
+					?.textContent?.trim();
+				if (statVal && /^\d+$/.test(statVal)) {
+					viewsCache.set(postPath, Number(statVal));
+					return;
+				}
+
+				if (statsApi?.fetchStats) {
+					try {
+						const data = (await statsApi.fetchStats(postPath)) as {
+							pageviews?: number | { value?: number };
+						} | null;
+						const pv =
+							typeof data?.pageviews === "number"
+								? data.pageviews
+								: Number(data?.pageviews?.value) || 0;
+						viewsCache.set(postPath, pv);
+					} catch {
+						viewsCache.set(postPath, 0);
+					}
+				} else {
+					viewsCache.set(postPath, 0);
+				}
+			}),
+		);
+	}
+
+	async function sortCards(mode: SortMode): Promise<void> {
+		if (mode === "views" || mode === "views-asc") {
+			sortLabel!.textContent = "加载中…";
+			await fetchViewsForAllCards();
+		}
+
+		cards.sort((a, b) => {
+			if (mode === "latest") {
+				const pinDiff =
+					Number(b.dataset.pinned || 0) - Number(a.dataset.pinned || 0);
+				if (pinDiff !== 0) return pinDiff;
+				return (
+					Number(b.dataset.published || 0) - Number(a.dataset.published || 0)
+				);
+			}
+			if (mode === "oldest") {
+				return (
+					Number(a.dataset.published || 0) - Number(b.dataset.published || 0)
+				);
+			}
+			const va = viewsCache.get(a.dataset.postPath || "") ?? 0;
+			const vb = viewsCache.get(b.dataset.postPath || "") ?? 0;
+			if (va !== vb) {
+				return mode === "views" ? vb - va : va - vb;
+			}
+			return Number(b.dataset.published || 0) - Number(a.dataset.published || 0);
+		});
+
+		const frag = document.createDocumentFragment();
+		cards.forEach((c) => frag.appendChild(c));
+		stream!.appendChild(frag);
+
+		visibleLimit = BATCH_SIZE;
+		applyVisibility();
+	}
+
+	catBar.addEventListener("click", (e) => {
+		const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
+			"[data-filter-cat]",
+		);
+		if (!btn) return;
+		activeCategory = btn.dataset.filterCat || "";
+		catBar.querySelectorAll("button").forEach((b) => {
+			b.classList.toggle("tea-pill-active", b === btn);
+		});
+		visibleLimit = BATCH_SIZE;
+		applyVisibility();
+	});
+
+	const sortChevron = document.getElementById("tea-sort-chevron");
+	const setSortMenuOpen = (isOpen: boolean) => {
+		sortMenu.dataset.open = String(isOpen);
+		sortTrigger.setAttribute("aria-expanded", String(isOpen));
+		if (sortChevron) {
+			sortChevron.style.transform = isOpen ? "rotate(180deg)" : "";
+		}
+	};
+
+	sortTrigger.addEventListener("click", (e) => {
+		e.stopPropagation();
+		const isOpen = sortMenu.dataset.open === "true";
+		setSortMenuOpen(!isOpen);
+	});
+
+	sortMenu.addEventListener("click", async (e) => {
+		const opt = (e.target as HTMLElement).closest<HTMLButtonElement>(
+			"[data-sort]",
+		);
+		if (!opt) return;
+		const mode = (opt.dataset.sort || "latest") as SortMode;
+		const label = opt.dataset.label || "最新发布";
+
+		sortMenu.querySelectorAll("button").forEach((b) => {
+			b.classList.toggle("is-active", b === opt);
+		});
+		setSortMenuOpen(false);
+
+		await sortCards(mode);
+		sortLabel.textContent = label;
+	});
+
+	const onOutsideClick = (e: MouseEvent) => {
+		if (!sortControl.contains(e.target as Node)) {
+			setSortMenuOpen(false);
+		}
+	};
+	document.addEventListener("click", onOutsideClick);
+
+	const observer = new IntersectionObserver(
+		(entries) => {
+			if (entries.some((e) => e.isIntersecting)) {
+				const matching = getMatchingCards();
+				if (visibleLimit < matching.length) {
+					visibleLimit += BATCH_SIZE;
+					applyVisibility();
+				}
+			}
+		},
+		{ rootMargin: "260px 0px" },
+	);
+	observer.observe(sentinel);
+
+	applyVisibility();
+
+	document.addEventListener(
+		"astro:before-swap",
+		() => {
+			observer.disconnect();
+			document.removeEventListener("click", onOutsideClick);
+		},
+		{ once: true },
+	);
+}

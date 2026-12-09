@@ -1,0 +1,42 @@
+---
+import GoogleAnalytics from "@components/analytics/GoogleAnalytics.astro";
+import La51Analytics from "@components/analytics/La51Analytics.astro";
+import MicrosoftClarity from "@components/analytics/MicrosoftClarity.astro";
+import UmamiAnalytics from "@components/analytics/UmamiAnalytics.astro";
+import UmamiStatsProvider from "@components/analytics/UmamiStatsProvider.astro";
+import { siteConfig } from "@/config";
+
+const analytics = siteConfig.analytics;
+---
+
+{
+	analytics?.googleAnalyticsId && (
+		<GoogleAnalytics analyticsId={analytics.googleAnalyticsId} />
+	)
+}
+{
+	analytics?.microsoftClarityId && (
+		<MicrosoftClarity clarityId={analytics.microsoftClarityId} />
+	)
+}
+{
+	analytics?.umamiAnalytics?.websiteId && (
+		<UmamiAnalytics
+			websiteId={analytics.umamiAnalytics.websiteId}
+			scriptUrl={analytics.umamiAnalytics.scriptUrl}
+		/>
+	)
+}
+{analytics?.umamiAnalytics?.websiteId && <UmamiStatsProvider />}
+{
+	analytics?.la51Analytics?.Id && (
+		<La51Analytics
+			analyticsId={analytics.la51Analytics.Id}
+			sdkUrl={analytics.la51Analytics.sdkUrl}
+			ck={analytics.la51Analytics.ck}
+			autoTrack={analytics.la51Analytics.autoTrack}
+			hashMode={analytics.la51Analytics.hashMode}
+			screenRecord={analytics.la51Analytics.screenRecord}
+		/>
+	)
+}

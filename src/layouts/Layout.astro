@@ -1,15 +1,12 @@
 ---
 import { ClientRouter } from "astro:transitions";
-import GoogleAnalytics from "@components/analytics/GoogleAnalytics.astro";
-import La51Analytics from "@components/analytics/La51Analytics.astro";
-import MicrosoftClarity from "@components/analytics/MicrosoftClarity.astro";
-import UmamiAnalytics from "@components/analytics/UmamiAnalytics.astro";
-import UmamiStatsProvider from "@components/analytics/UmamiStatsProvider.astro";
+import AnalyticsScripts from "@components/analytics/AnalyticsScripts.astro";
 import FancyboxManager from "@components/features/FancyboxManager.astro";
 import FontManager from "@components/features/FontManager.astro";
 import MusicManager from "@components/features/MusicManager.astro";
 import RedesignIntro from "@components/features/RedesignIntro.astro";
 import VerticalLyrics from "@components/features/VerticalLyrics.svelte";
+import HeadMeta from "@components/layout/HeadMeta.astro";
 import {
 	expressiveCodeConfig,
 	musicPlayerConfig,
@@ -18,7 +15,6 @@ import {
 } from "@/config";
 import { defaultFavicons } from "@/constants/icon";
 import type { Favicon } from "@/types/config";
-import { url } from "@/utils/url-utils";
 
 import "@fontsource-variable/jetbrains-mono";
 import "@/styles/main.css";
@@ -66,7 +62,6 @@ const siteLang = lang.replace("_", "-");
 const isHomePage =
 	Astro.url.pathname === "/" || Astro.url.pathname === "/index.html";
 
-// Preconnect / DNS-prefetch origins for external avatar & analytics
 const preconnectOrigins = [
 	...new Set(
 		[
@@ -91,68 +86,14 @@ const preconnectOrigins = [
 <!doctype html>
 <html lang={siteLang}>
 	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>{pageTitle}</title>
-		<meta
-			name="description"
-			content={description || siteConfig.description || pageTitle}
+		<HeadMeta
+			pageTitle={pageTitle}
+			description={description}
+			ogImageUrl={ogImageUrl}
+			setOGTypeArticle={setOGTypeArticle}
+			favicons={favicons}
+			preconnectOrigins={preconnectOrigins}
 		/>
-		{
-			siteConfig.keywords && siteConfig.keywords.length > 0 && (
-				<meta name="keywords" content={siteConfig.keywords.join(", ")} />
-			)
-		}
-		<meta name="author" content={profileConfig.name} />
-		<meta name="generator" content={Astro.generator} />
-
-		<meta property="og:site_name" content={siteConfig.title} />
-		<meta property="og:url" content={Astro.url} />
-		<meta property="og:title" content={pageTitle} />
-		<meta
-			property="og:description"
-			content={description || siteConfig.description || pageTitle}
-		/>
-		{ogImageUrl && <meta property="og:image" content={ogImageUrl} />}
-		<meta
-			property="og:type"
-			content={setOGTypeArticle ? "article" : "website"}
-		/>
-
-		<meta name="twitter:card" content="summary_large_image" />
-		<meta property="twitter:url" content={Astro.url} />
-		<meta name="twitter:title" content={pageTitle} />
-		<meta
-			name="twitter:description"
-			content={description || siteConfig.description || pageTitle}
-		/>
-
-		{
-			favicons.map((favicon) => (
-				<link
-					rel="icon"
-					href={favicon.src.startsWith("/") ? url(favicon.src) : favicon.src}
-					sizes={favicon.sizes}
-					media={favicon.theme && `(prefers-color-scheme: ${favicon.theme})`}
-				/>
-			))
-		}
-
-		<link
-			rel="alternate"
-			type="application/rss+xml"
-			title={siteConfig.title}
-			href={`${Astro.site}rss.xml`}
-		/>
-
-		{
-			preconnectOrigins.map((origin) => (
-				<>
-					<link rel="dns-prefetch" href={origin} />
-					<link rel="preconnect" href={origin} crossorigin />
-				</>
-			))
-		}
 
 		<!-- Instant theme initialization (minimal FOUC guard; full transition engine loads in cached module) -->
 		<script
@@ -219,43 +160,7 @@ const preconnectOrigins = [
 		<FontManager />
 
 		<!-- Non-blocking Analytics -->
-		{
-			siteConfig.analytics?.googleAnalyticsId && (
-				<GoogleAnalytics analyticsId={siteConfig.analytics.googleAnalyticsId} />
-			)
-		}
-		{
-			siteConfig.analytics?.microsoftClarityId && (
-				<MicrosoftClarity
-					clarityId={siteConfig.analytics.microsoftClarityId}
-				/>
-			)
-		}
-		{
-			siteConfig.analytics?.umamiAnalytics?.websiteId && (
-				<UmamiAnalytics
-					websiteId={siteConfig.analytics.umamiAnalytics.websiteId}
-					scriptUrl={siteConfig.analytics.umamiAnalytics.scriptUrl}
-				/>
-			)
-		}
-		{
-			siteConfig.analytics?.umamiAnalytics?.websiteId && (
-				<UmamiStatsProvider />
-			)
-		}
-		{
-			siteConfig.analytics?.la51Analytics?.Id && (
-				<La51Analytics
-					analyticsId={siteConfig.analytics.la51Analytics.Id}
-					sdkUrl={siteConfig.analytics.la51Analytics?.sdkUrl}
-					ck={siteConfig.analytics.la51Analytics?.ck}
-					autoTrack={siteConfig.analytics.la51Analytics?.autoTrack}
-					hashMode={siteConfig.analytics.la51Analytics?.hashMode}
-					screenRecord={siteConfig.analytics.la51Analytics?.screenRecord}
-				/>
-			)
-		}
+		<AnalyticsScripts />
 	</head>
 	<body>
 		{isHomePage && <RedesignIntro />}
@@ -277,187 +182,25 @@ const preconnectOrigins = [
 		{enableLightbox && <FancyboxManager />}
 
 		<script>
+			import { enhanceMarkdownContainers } from "@/utils/markdown-enhancer";
 			import { initHotPagePreloader } from "@/utils/page-preloader";
+			import { initThemeEngine } from "@/utils/theme-engine";
 
-			function initThemeEngine() {
-				const win = window as any;
-				if (win.__teaThemeListenersBound) return;
-				win.__teaThemeListenersBound = true;
-
-				const applyTheme = (doc?: Document) => win.__teaApplyTheme?.(doc || document);
-				const getDefaultMode = () => win.__teaThemeCfg?.defaultMode || "system";
-
-				document.addEventListener("astro:before-swap", (event: any) => {
-					if (event.newDocument) {
-						applyTheme(event.newDocument);
-					}
-				});
-
-				document.addEventListener("astro:after-swap", () => {
-					applyTheme(document);
-				});
-
-				window
-					.matchMedia("(prefers-color-scheme: dark)")
-					.addEventListener("change", () => {
-						const stored = localStorage.getItem("theme") || getDefaultMode();
-						if (stored === "system") {
-							applyTheme(document);
-							window.dispatchEvent(new CustomEvent("tea:theme-change"));
-						}
-					});
-
-				win.__teaIsDark = () =>
-					document.documentElement.classList.contains("dark");
-
-				win.__teaGetThemeMode = () =>
-					localStorage.getItem("theme") || getDefaultMode();
-
-				win.__teaSetTheme = (mode: string, originElOrPoint?: any) => {
-					const root = document.documentElement;
-					const wasDark = root.classList.contains("dark");
-					const willBeDark =
-						mode === "dark" ||
-						(mode === "system" &&
-							window.matchMedia("(prefers-color-scheme: dark)").matches);
-
-					const commit = () => {
-						localStorage.setItem("theme", mode);
-						applyTheme(document);
-						window.dispatchEvent(
-							new CustomEvent("tea:theme-change", { detail: { mode } }),
-						);
-					};
-
-					const prefersReduced = window.matchMedia(
-						"(prefers-reduced-motion: reduce)",
-					).matches;
-
-					if (
-						wasDark === willBeDark ||
-						prefersReduced ||
-						typeof document.startViewTransition !== "function"
-					) {
-						commit();
-						return;
-					}
-
-					let x = window.innerWidth - 48;
-					let y = 30;
-					let triggerBtn: HTMLElement | null = null;
-					if (originElOrPoint instanceof Element) {
-						triggerBtn = originElOrPoint as HTMLElement;
-						const rect = originElOrPoint.getBoundingClientRect();
-						x = rect.left + rect.width / 2;
-						y = rect.top + rect.height / 2;
-					} else if (
-						originElOrPoint &&
-						typeof originElOrPoint.x === "number" &&
-						typeof originElOrPoint.y === "number"
-					) {
-						x = originElOrPoint.x;
-						y = originElOrPoint.y;
-						if (originElOrPoint.el instanceof Element) {
-							triggerBtn = originElOrPoint.el as HTMLElement;
-						}
-					}
-
-					const maxDist = Math.hypot(
-						Math.max(x, window.innerWidth - x),
-						Math.max(y, window.innerHeight - y),
-					);
-					const endR = Math.ceil(maxDist + 16);
-					const cx = Math.round(x);
-					const cy = Math.round(y);
-
-					root.setAttribute(
-						"data-tea-theme-transition",
-						willBeDark ? "to-dark" : "to-light",
-					);
-
-					if (triggerBtn) {
-						triggerBtn.style.viewTransitionName = "tea-theme-toggle-button";
-					}
-
-					const transition = document.startViewTransition(() => {
-						commit();
-					});
-
-					transition.ready
-						.then(() => {
-							document.documentElement.animate(
-								{
-									clipPath: [
-										`circle(0px at ${cx}px ${cy}px)`,
-										`circle(${endR}px at ${cx}px ${cy}px)`,
-									],
-								},
-								{
-									duration: 580,
-									easing: "cubic-bezier(0.35, 0, 0.2, 1)",
-									fill: "both",
-									pseudoElement: "::view-transition-new(root)",
-								},
-							);
-						})
-						.catch(() => {
-							// ignore if view transition was skipped
-						});
-
-					transition.finished.finally(() => {
-						root.removeAttribute("data-tea-theme-transition");
-						if (triggerBtn) {
-							triggerBtn.style.viewTransitionName = "";
-						}
-						window.dispatchEvent(new CustomEvent("tea:theme-transition-end"));
-					});
-				};
-			}
-
-			function enhanceMarkdownContainers() {
-				document
-					.querySelectorAll<HTMLElement>(
-						".custom-md table:not([data-scroll-wrapped])",
-					)
-					.forEach((table) => {
-						if (
-							table.parentElement?.classList.contains(
-								"horizontal-scroll-container",
-							)
-						) {
-							table.dataset.scrollWrapped = "true";
-							return;
-						}
-						const wrapper = document.createElement("div");
-						wrapper.className = "horizontal-scroll-container";
-						table.parentNode?.insertBefore(wrapper, table);
-						wrapper.appendChild(table);
-						table.dataset.scrollWrapped = "true";
-					});
-
-				document
-					.querySelectorAll<HTMLElement>(
-						".katex-display:not([data-scroll-wrapped])",
-					)
-					.forEach((el) => {
-						if (
-							el.parentElement?.classList.contains("katex-display-container")
-						) {
-							el.dataset.scrollWrapped = "true";
-							return;
-						}
-						const wrapper = document.createElement("div");
-						wrapper.className = "katex-display-container";
-						el.parentNode?.insertBefore(wrapper, el);
-						wrapper.appendChild(el);
-						el.dataset.scrollWrapped = "true";
-					});
+			function checkMermaidDiagrams() {
+				if (document.querySelector(".mermaid[data-mermaid-code]")) {
+					void import("@/utils/mermaid").then((m) => m.initMermaidSystem());
+				}
 			}
 
 			initThemeEngine();
 			enhanceMarkdownContainers();
 			initHotPagePreloader();
-			document.addEventListener("astro:page-load", enhanceMarkdownContainers);
+			checkMermaidDiagrams();
+			document.addEventListener("astro:page-load", () => {
+				enhanceMarkdownContainers();
+				checkMermaidDiagrams();
+			});
+			document.addEventListener("password:decrypted", checkMermaidDiagrams);
 		</script>
 	</body>
 </html>

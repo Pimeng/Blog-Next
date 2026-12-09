@@ -1,3 +1,5 @@
+import type { FireflyMusicAPI } from "./components/features/music/music-types";
+
 declare global {
 	interface HTMLElementTagNameMap {
 		"table-of-contents": HTMLElement & {
@@ -20,50 +22,7 @@ declare global {
 				}>;
 			}>;
 		};
-		__fireflyMusic?: {
-			init: () => Promise<void>;
-			getState: () => {
-				playlist: Array<{
-					name: string;
-					artist: string;
-					url: string;
-					pic: string;
-					lrc?: string;
-				}>;
-				currentIndex: number;
-				track: {
-					name: string;
-					artist: string;
-					url: string;
-					pic: string;
-					lrc?: string;
-				} | null;
-				isPlaying: boolean;
-				playMode: number;
-				volume: number;
-				isMuted: boolean;
-				currentTime: number;
-				duration: number;
-				progress: number;
-				currentTimeStr: string;
-				durationStr: string;
-				lyrics: Array<{ time: number; text: string }>;
-				currentLrcIndex: number;
-				initialized: boolean;
-				error: string | null;
-				config: Record<string, unknown>;
-			};
-			togglePlay: () => void;
-			playNext: () => void;
-			playPrev: () => void;
-			cyclePlayMode: () => void;
-			setVolume: (val: number) => void;
-			toggleMute: () => void;
-			seek: (percent: number) => void;
-			seekToTime: (time: number) => void;
-			playTrackByIndex: (index: number) => void;
-			loadTrack: (index: number, autoPlay: boolean) => void;
-		};
+		__fireflyMusic?: FireflyMusicAPI;
 	}
 
 	interface MediaQueryList {

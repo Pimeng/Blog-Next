@@ -1,75 +1,31 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from "svelte";
-
-	interface SearchResult {
-		url: string;
-		title: string;
-		excerpt: string;
-		date?: string;
-		category?: string;
-	}
-
-	interface MetaPost {
-		id: string;
-		title: string;
-		description?: string;
-		published: number;
-		category?: string;
-	}
+	import {
+		ensurePagefind,
+		fetchPostMeta,
+		type MetaPost,
+		type SearchMode,
+		type SearchResultItem,
+		searchPosts,
+		toRecentSearchItems,
+	} from "@/utils/search-engine";
+	import { portal } from "@/utils/svelte-portal";
 
 	let open = false;
 	let visible = false;
 	let query = "";
-	let results: SearchResult[] = [];
+	let results: SearchResultItem[] = [];
 	let metaPosts: MetaPost[] = [];
 	let loading = false;
 	let hasSearched = false;
 	let activeIdx = 0;
-	let mode: "pagefind" | "meta" = "meta";
+	let mode: SearchMode = "meta";
 	let inputEl: HTMLInputElement;
 	let debounceTimer: ReturnType<typeof setTimeout>;
-	let pagefindTried = false;
-
-	function portal(node: HTMLElement) {
-		document.body.appendChild(node);
-		return {
-			destroy() {
-				node.parentNode?.removeChild(node);
-			},
-		};
-	}
-
-	function formatDate(ts: number): string {
-		const d = new Date(ts);
-		return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
-	}
-
-	async function ensurePagefind() {
-		if (pagefindTried) return;
-		pagefindTried = true;
-		if ((window as any).pagefind) return;
-		try {
-			const scriptUrl = "/pagefind/pagefind.js";
-			const res = await fetch(scriptUrl, { method: "HEAD" });
-			if (!res.ok) return;
-			const pf = await import(/* @vite-ignore */ scriptUrl);
-			await pf.options({ excerptLength: 22 });
-			(window as any).pagefind = pf;
-		} catch {
-			// Fallback to meta index in dev mode
-		}
-	}
 
 	async function ensureMeta() {
 		if (metaPosts.length > 0) return;
-		try {
-			const res = await fetch("/api/allPostMeta.json");
-			if (res.ok) {
-				metaPosts = await res.json();
-			}
-		} catch {
-			// ignore
-		}
+		metaPosts = await fetchPostMeta();
 	}
 
 	async function openModal() {
@@ -80,8 +36,8 @@
 			visible = true;
 			inputEl?.focus();
 		});
-		ensureMeta();
-		ensurePagefind();
+		void ensureMeta();
+		void ensurePagefind();
 	}
 
 	function closeModal() {
@@ -110,37 +66,11 @@
 		activeIdx = 0;
 
 		try {
-			await ensurePagefind();
-			const pf = (window as any).pagefind;
-			if (pf && typeof pf.search === "function") {
-				mode = "pagefind";
-				const response = await pf.search(q);
-				const items = await Promise.all(
-					response.results.slice(0, 12).map((r: any) => r.data()),
-				);
-				results = items.map((item: any) => ({
-					url: item.url,
-					title: item.meta?.title || item.url,
-					excerpt: item.excerpt || "",
-				}));
-			} else {
-				mode = "meta";
-				await ensureMeta();
-				const lower = q.toLowerCase();
-				results = metaPosts
-					.filter((p) =>
-						`${p.title} ${p.description || ""} ${p.category || ""}`
-							.toLowerCase()
-							.includes(lower),
-					)
-					.slice(0, 12)
-					.map((p) => ({
-						url: `/posts/${p.id.replace(/\.(md|mdx)$/i, "")}/`,
-						title: p.title,
-						excerpt: p.description || "",
-						date: formatDate(p.published),
-						category: p.category,
-					}));
+			const res = await searchPosts(q, 12);
+			mode = res.mode;
+			results = res.results;
+			if (mode === "meta" && metaPosts.length === 0) {
+				void ensureMeta();
 			}
 		} catch {
 			results = [];
@@ -165,15 +95,7 @@
 		document.body.removeChild(a);
 	}
 
-	$: displayItems = hasSearched
-		? results
-		: metaPosts.slice(0, 6).map((p) => ({
-				url: `/posts/${p.id.replace(/\.(md|mdx)$/i, "")}/`,
-				title: p.title,
-				excerpt: p.description || "",
-				date: formatDate(p.published),
-				category: p.category,
-			}));
+	$: displayItems = hasSearched ? results : toRecentSearchItems(metaPosts, 6);
 
 	function handleGlobalKeydown(e: KeyboardEvent) {
 		const isTyping =
@@ -187,7 +109,14 @@
 			return;
 		}
 
-		if (!open && e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping) {
+		if (
+			!open &&
+			e.key === "/" &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			!e.altKey &&
+			!isTyping
+		) {
 			e.preventDefault();
 			openModal();
 			return;
@@ -216,7 +145,8 @@
 
 	onMount(() => {
 		window.addEventListener("keydown", handleGlobalKeydown);
-		(window as any).__teaOpenSearch = openModal;
+		(window as Window & { __teaOpenSearch?: () => Promise<void> }).__teaOpenSearch =
+			openModal;
 	});
 
 	onDestroy(() => {
