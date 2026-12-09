@@ -31,10 +31,18 @@ const externalOrigins = [
 	),
 ];
 
+const sansFontObjs = selectedFontObjs.filter((f) => f.id !== "azonix");
 const fontFamilyList = [
-	...selectedFontObjs.map((f) => `"${f.family}"`),
+	...(sansFontObjs.length > 0 ? sansFontObjs : selectedFontObjs).map(
+		(f) => `"${f.family}"`,
+	),
 	...(fontConfig?.fallback || []),
 ].join(", ");
+
+const azonixObj = selectedFontObjs.find((f) => f.id === "azonix");
+const displayFontFamilyList = azonixObj
+	? [`"${azonixObj.family}"`, fontFamilyList].join(", ")
+	: fontFamilyList;
 ---
 
 {
@@ -51,8 +59,18 @@ const fontFamilyList = [
 		const isExternal = /^(https?:)?\/\//.test(font.src);
 		const href = isExternal ? font.src : url(font.src);
 		const isGoogleSans = font.id === "google-sans";
+		const isAzonix = font.id === "azonix";
 		return (
 			<>
+				{isAzonix && (
+					<link
+						rel="preload"
+						as="font"
+						type="font/otf"
+						href={url("/assets/fonts/Azonix/Azonix.otf?v=3")}
+						crossorigin
+					/>
+				)}
 				{isGoogleSans && (
 					<link
 						rel="preload"
@@ -82,6 +100,7 @@ const fontFamilyList = [
 			set:html={`
 				:root {
 					--font-sans: ${fontFamilyList};
+					--font-display: ${displayFontFamilyList};
 				}
 				html,
 				body {

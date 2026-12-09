@@ -20,6 +20,7 @@ import { defaultFavicons } from "@/constants/icon";
 import type { Favicon } from "@/types/config";
 import { url } from "@/utils/url-utils";
 
+import "@fontsource-variable/jetbrains-mono";
 import "@/styles/main.css";
 
 interface Props {
@@ -214,7 +215,7 @@ const preconnectOrigins = [
 
 		<slot name="head" />
 
-		<!-- Non-blocking Fonts (GoogleSans + dynamic MiSansVF from jsDelivr) -->
+		<!-- Non-blocking Fonts (Azonix display + GoogleSans body + dynamic MiSansVF from jsDelivr) -->
 		<FontManager />
 
 		<!-- Non-blocking Analytics -->

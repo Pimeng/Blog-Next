@@ -4,8 +4,8 @@ export const fontConfig = {
 	enable: true,
 	// 外部 CDN 字体保持异步加载，不阻塞首屏渲染
 	preload: false,
-	// 当前选择的字体组合：GoogleSans（英文/数字优先）+ MiSans VF（中文）
-	selected: ["google-sans", "misans-vf"],
+	// 当前选择的字体组合：大标题 Azonix（英文/数字）+ 正文/小字号 GoogleSans + MiSans VF（中文）
+	selected: ["google-sans", "azonix", "misans-vf"],
 
 	fonts: {
 		system: {
@@ -14,6 +14,15 @@ export const fontConfig = {
 			src: "",
 			family:
 				"system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif",
+		},
+
+		// Azonix 英文字体（自托管 OpenType，仅 ~12KB，国内直连零延迟）
+		azonix: {
+			id: "azonix",
+			name: "Azonix",
+			src: "/assets/fonts/Azonix/azonix.css",
+			family: "Azonix",
+			display: "swap" as const,
 		},
 
 		// GoogleSans 可变字体（自托管 Latin 子集，仅 ~55KB，国内直连零延迟）
@@ -35,7 +44,7 @@ export const fontConfig = {
 		},
 	},
 
-	// 全局字体回退（确保 GoogleSans 始终优先于 MiSans）
+	// 全局字体回退（中文回退 MiSans）
 	fallback: [
 		'"MiSans"',
 		"system-ui",
