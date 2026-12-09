@@ -1,17 +1,13 @@
 ---
 import { getEntry, render } from "astro:content";
-import Comment from "@components/comment/index.astro";
 import Markdown from "@components/common/Markdown.astro";
-import { Icon } from "astro-icon/components";
-import {
-	commentConfig,
-	friendsPageConfig,
-	getEnabledFriends,
-	siteConfig,
-} from "@/config";
+import FriendsStarfield from "@/components/friends/FriendsStarfield.svelte";
+import Footer from "@/components/layout/Footer.astro";
+import Navbar from "@/components/layout/Navbar.astro";
+import { friendsPageConfig, getEnabledFriends, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
-import MainGridLayout from "@/layouts/MainGridLayout.astro";
+import Layout from "@/layouts/Layout.astro";
 
 if (!siteConfig.pages.friends) {
 	return Astro.redirect("/404/");
@@ -23,177 +19,49 @@ if (!friendsPost) {
 }
 
 const { Content } = await render(friendsPost);
-
-const isCommentEnabled =
-	commentConfig?.type &&
-	commentConfig.type !== "none" &&
-	friendsPageConfig.showComment !== false;
-
 const items = getEnabledFriends();
-const allTags = [...new Set(items.flatMap((item) => item.tags || []))].sort();
 
 const title = friendsPageConfig.title || i18n(I18nKey.friends);
 const description =
 	friendsPageConfig.description || i18n(I18nKey.friendsDescription);
-
-function formatHost(siteurl: string): string {
-	return siteurl.replace(/^https?:\/\//, "").replace(/^\/\//, "").replace(/\/$/, "");
-}
+const showApply = friendsPageConfig.showCustomContent !== false;
 ---
 
-<MainGridLayout title={title} description={description}>
-	<div class="space-y-8 tea-reveal">
-		<!-- Header -->
-		<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[var(--border)]">
-			<div>
-				<h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
-					{title}
-				</h1>
-				{
-					description && (
-						<p class="text-sm text-[var(--ink-muted)] mt-1">{description}</p>
-					)
-				}
-			</div>
+<Layout title={title} description={description}>
+	<Navbar />
 
-			<div class="flex items-center gap-3 text-xs text-[var(--ink-muted)] font-mono">
-				<span>共 {items.length} 位茶友</span>
-			</div>
-		</div>
+	<main transition:name="tea-main-pane" class="flex-1 w-full">
+		<!-- Fullscreen Starry Cosmos & 3D Interactive Friend Business Cards -->
+		<FriendsStarfield
+			client:load
+			friends={items.map((item) => ({
+				title: item.title,
+				imgurl: item.imgurl,
+				desc: item.desc,
+				siteurl: item.siteurl,
+				tags: item.tags,
+			}))}
+			title={title}
+			description={description}
+			hasApplySection={showApply}
+		/>
 
-		<!-- Tag Filter -->
+		<!-- Below-the-Fold Apply & Site Info Section (from friends.mdx) -->
 		{
-			items.length > 0 && allTags.length > 0 && (
-				<div id="tea-friend-filters" class="flex flex-wrap gap-1.5">
-					<button
-						type="button"
-						data-tag="all"
-						class="tea-pill tea-pill-active cursor-pointer"
-					>
-						{i18n(I18nKey.all)}
-						<span class="font-mono text-[0.68rem] opacity-80">{items.length}</span>
-					</button>
-					{allTags.map((tag) => {
-						const count = items.filter((i) => i.tags?.includes(tag)).length;
-						return (
-							<button
-								type="button"
-								data-tag={tag}
-								class="tea-pill cursor-pointer"
-							>
-								<span>{tag}</span>
-								<span class="font-mono text-[0.68rem] opacity-70">{count}</span>
-							</button>
-						);
-					})}
-				</div>
-			)
-		}
-
-		<!-- Friends Grid (3 columns on ultrawide) -->
-		<div
-			id="tea-friends-grid"
-			class="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3.5"
-		>
-			{
-				items.map((item, idx) => (
-					<a
-						href={item.siteurl}
-						target="_blank"
-						rel="noopener noreferrer"
-						data-tags={item.tags?.join(",") || ""}
-						style={`--stagger: ${Math.min(idx, 8)};`}
-						class="friend-card tea-card tea-card-interactive tea-card-enter group p-4 flex items-center gap-3.5"
-					>
-						<div class="w-13 h-13 rounded-xl overflow-hidden bg-[var(--bg-subtle)] border border-[var(--border)] shrink-0">
-							<img
-								src={item.imgurl}
-								alt={item.title}
-								loading="lazy"
-								class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-							/>
-						</div>
-
-						<div class="min-w-0 flex-1">
-							<div class="flex items-center justify-between gap-2">
-								<h2 class="text-sm font-bold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors truncate">
-									{item.title}
-								</h2>
-								<Icon
-									name="material-symbols:arrow-outward-rounded"
-									class="text-sm text-[var(--ink-faint)] group-hover:text-[var(--sage)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0"
-								/>
-							</div>
-
-							<p
-								class="text-xs text-[var(--ink-secondary)] line-clamp-1 mt-1"
-								title={item.desc}
-							>
-								{item.desc}
-							</p>
-
-							<div class="flex items-center gap-1.5 mt-2">
-								<span class="text-[0.68rem] font-mono text-[var(--ink-muted)] truncate">
-									{formatHost(item.siteurl)}
-								</span>
-								{item.tags?.[0] && (
-									<span class="ml-auto shrink-0 text-[0.65rem] px-1.5 py-0.5 rounded bg-[var(--sage-soft)] text-[var(--sage)] border border-[var(--sage-border)]">
-										{item.tags[0]}
-									</span>
-								)}
-							</div>
-						</div>
-					</a>
-				))
-			}
-		</div>
-
-		<!-- Custom Content from friends.mdx (standalone cards, no double box) -->
-		{
-			friendsPageConfig.showCustomContent !== false && (
-				<section>
-					<Markdown class="">
-						<Content />
-					</Markdown>
+			showApply && (
+				<section
+					id="tea-friends-apply"
+					class="w-full border-t border-[var(--border)] bg-[var(--bg)] py-12 md:py-16"
+				>
+					<div class="tea-shell max-w-5xl">
+						<Markdown class="">
+							<Content />
+						</Markdown>
+					</div>
 				</section>
 			)
 		}
+	</main>
 
-		<!-- Comments -->
-		{
-			isCommentEnabled && (
-				<div>
-					<Comment post={friendsPost} customPath="/friends/" />
-				</div>
-			)
-		}
-	</div>
-
-	<script>
-		function initFriendFilter() {
-			const filterBar = document.getElementById("tea-friend-filters");
-			const grid = document.getElementById("tea-friends-grid");
-			if (!filterBar || !grid || filterBar.dataset.bound === "true") return;
-			filterBar.dataset.bound = "true";
-
-			filterBar.addEventListener("click", (e) => {
-				const btn = (e.target as HTMLElement).closest("button");
-				if (!btn) return;
-
-				const selectedTag = btn.dataset.tag || "all";
-				filterBar.querySelectorAll("button").forEach((b) => {
-					b.classList.toggle("tea-pill-active", b === btn);
-				});
-
-				grid.querySelectorAll<HTMLElement>(".friend-card").forEach((card) => {
-					const tags = (card.dataset.tags || "").split(",");
-					const match = selectedTag === "all" || tags.includes(selectedTag);
-					card.style.display = match ? "" : "none";
-				});
-			});
-		}
-
-		initFriendFilter();
-		document.addEventListener("astro:page-load", initFriendFilter);
-	</script>
-</MainGridLayout>
+	<Footer />
+</Layout>

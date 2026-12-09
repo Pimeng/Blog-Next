@@ -262,8 +262,10 @@
 		class="tea-search-backdrop fixed inset-0 z-[100] flex items-start justify-center pt-[10vh] sm:pt-[13vh] px-4"
 		class:is-visible={visible}
 	>
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<div
 			role="dialog"
+			tabindex="-1"
 			aria-modal="true"
 			aria-label="站内搜索"
 			on:click|stopPropagation
