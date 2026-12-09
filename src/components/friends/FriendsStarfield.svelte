@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick as svelteTick } from "svelte";
+	import { flip } from "svelte/animate";
+	import { cubicOut } from "svelte/easing";
+	import { scale } from "svelte/transition";
 	import {
 		dnsPrefetchOrigins,
 		prewarmExternalUrl,
@@ -320,7 +323,9 @@
 	let cardLod = 1; // 2-tier exact-integer LOD (1.0=340x205 -> 1.6=544x328 when zoomed in) keeps GPU scale crisp!
 	let zoomAnchorX = 720;
 	let zoomAnchorY = 390;
-	let camFocusTarget: { x: number; y: number } | null = null;
+	let camFocusTarget: { x: number; y: number; cardIndex?: number } | null = null;
+	let lastTagFocusIdx: number | null = null;
+	const tagRecallTargets = new Map<number, { tx: number; ty: number }>();
 
 	// Multi-Touch Pinch & Single-Pointer Sky Panning State
 	const activePointers = new Map<number, { x: number; y: number }>();
@@ -434,7 +439,9 @@
 	}
 
 	$: filteredIndices = friends
-		.map((f, idx) => (matchesTag(f) ? idx : -1))
+		.map((f, idx) =>
+			selectedTag === "all" || Boolean(f.tags?.includes(selectedTag)) ? idx : -1,
+		)
 		.filter((idx) => idx >= 0);
 
 	$: pickedFriend = pickedIndex !== null ? friends[pickedIndex] : null;
@@ -549,9 +556,16 @@
 	}
 
 	function selectTag(tag: string) {
+		const isSameTag = selectedTag === tag;
 		selectedTag = tag;
-		if (tag === "all" || viewMode !== "cosmos" || driftStates.length === 0) {
-			camFocusTarget = null;
+		camFocusTarget = null;
+		tagRecallTargets.clear();
+
+		if (tag === "all") {
+			lastTagFocusIdx = null;
+			return;
+		}
+		if (viewMode !== "cosmos" || driftStates.length === 0) {
 			return;
 		}
 		const matching = friends
@@ -559,35 +573,180 @@
 			.filter((idx) => idx >= 0);
 		if (matching.length === 0) return;
 
-		const hasVisible = matching.some((idx) => {
-			const d = driftStates[idx];
-			if (!d) return false;
-			const { sx, sy } = getCardScreenPos(d);
-			return sx > 120 && sx < stageW - 120 && sy > 150 && sy < stageH - 100;
-		});
-		if (hasVisible) return;
+		// Bring matched cards above dimmed non-matching cards
+		for (const idx of matching) {
+			bringCardToFront(idx);
+		}
 
-		let bestIdx = matching[0];
-		let bestDist = Infinity;
+		const safeZoom = Math.max(camZoom, 0.5);
+		const cardHalfW = (DRIFT_CARD_W * camZoom) / 2;
+		const cardHalfH = (DRIFT_CARD_H * camZoom) / 2;
+		const topSafe = isMobile ? 150 : 128;
+		const bottomSafe = 44;
+		const sideSafe = 24;
+
+		const isComfortableInView = (d: DriftState) => {
+			const { sx, sy } = getCardScreenPos(d);
+			return (
+				sx > cardHalfW + sideSafe &&
+				sx < stageW - cardHalfW - sideSafe &&
+				sy > topSafe + cardHalfH &&
+				sy < stageH - cardHalfH - bottomSafe
+			);
+		};
+
+		const inView: number[] = [];
+		const outOfView: number[] = [];
 		for (const idx of matching) {
 			const d = driftStates[idx];
 			if (!d) continue;
-			const dx = wrapDelta(d.x - camX, worldW);
-			const dy = wrapDelta(d.y - camY, worldH);
-			const dist = dx * dx + dy * dy;
-			if (dist < bestDist) {
-				bestDist = dist;
-				bestIdx = idx;
+			if (isComfortableInView(d)) {
+				inView.push(idx);
+			} else {
+				outOfView.push(idx);
 			}
 		}
-		const target = driftStates[bestIdx];
-		if (target) {
+
+		// Pull out-of-view matching cards smoothly toward the viewport with generous non-overlapping spacing
+		if (outOfView.length > 0 && !prefersReducedMotion) {
+			const centerX = camX;
+			const centerY = camY + ((topSafe - bottomSafe) * 0.5) / safeZoom;
+			const maxOffX = Math.max(
+				120,
+				(stageW / 2 - cardHalfW - sideSafe - 12) / safeZoom,
+			);
+			const maxOffY = Math.max(
+				90,
+				((stageH - topSafe - bottomSafe) / 2 - cardHalfH - 12) / safeZoom,
+			);
+
+			// Generous separation larger than card dimensions (340x205) so cards never pile up
+			const sepX = DRIFT_CARD_W + 42;
+			const sepY = DRIFT_CARD_H + 34;
+
+			const occupied: Array<{ ox: number; oy: number }> = inView.map((idx) => {
+				const d = driftStates[idx];
+				return {
+					ox: wrapDelta(d.x - centerX, worldW),
+					oy: wrapDelta(d.y - centerY, worldH),
+				};
+			});
+
+			// Sort out-of-view cards by distance so closer ones claim inner slots naturally
+			outOfView.sort((a, b) => {
+				const da = driftStates[a];
+				const db = driftStates[b];
+				const distA =
+					wrapDelta(da.x - centerX, worldW) ** 2 +
+					wrapDelta(da.y - centerY, worldH) ** 2;
+				const distB =
+					wrapDelta(db.x - centerX, worldW) ** 2 +
+					wrapDelta(db.y - centerY, worldH) ** 2;
+				return distA - distB;
+			});
+
+			const goldenAngle = 2.39996323;
+			const edgeRadiusX = (stageW / 2 + cardHalfW + 60) / safeZoom;
+			const edgeRadiusY = (stageH / 2 + cardHalfH + 60) / safeZoom;
+
+			outOfView.forEach((idx, k) => {
+				const d = driftStates[idx];
+				let bestOx = 0;
+				let bestOy = 0;
+
+				if (occupied.length === 0) {
+					bestOx = (Math.random() - 0.5) * Math.min(48, maxOffX * 0.3);
+					bestOy = (Math.random() - 0.5) * Math.min(32, maxOffY * 0.3);
+				} else {
+					let foundCleanSlot = false;
+					let bestScore = -Infinity;
+
+					// Search inner viewport first; if viewport is comfortably full, expand smoothly into outer orbit rings
+					const rings = [1.0, 1.45, 1.9, 2.35];
+					for (const ringScale of rings) {
+						const limX = maxOffX * ringScale;
+						const limY = maxOffY * ringScale;
+						const candidates = 48;
+
+						for (let c = 0; c < candidates; c++) {
+							const frac = (c + 0.5) / candidates;
+							const r =
+								ringScale === 1.0
+									? Math.sqrt(frac)
+									: 0.72 + 0.28 * Math.sqrt(frac);
+							const theta = (c + k * 7) * goldenAngle;
+							const ox = Math.cos(theta) * limX * r;
+							const oy = Math.sin(theta) * limY * r;
+
+							let minNormDist = Infinity;
+							for (const o of occupied) {
+								const nd = Math.hypot((ox - o.ox) / sepX, (oy - o.oy) / sepY);
+								if (nd < minNormDist) minNormDist = nd;
+							}
+
+							const centerBias = 1 - (r * ringScale) * 0.14;
+							const score = Math.min(minNormDist, 1.25) + centerBias * 0.25;
+							if (minNormDist >= 1.0) {
+								if (!foundCleanSlot || score > bestScore) {
+									foundCleanSlot = true;
+									bestScore = score;
+									bestOx = ox;
+									bestOy = oy;
+								}
+							} else if (!foundCleanSlot && score > bestScore) {
+								bestScore = score;
+								bestOx = ox;
+								bestOy = oy;
+							}
+						}
+
+						if (foundCleanSlot) break;
+					}
+				}
+
+				occupied.push({ ox: bestOx, oy: bestOy });
+				const tx = posMod(centerX + bestOx, worldW);
+				const ty = posMod(centerY + bestOy, worldH);
+
+				// Stage very distant cards just outside the viewport edge so glide speed stays calm
+				const curDx = wrapDelta(d.x - centerX, worldW);
+				const curDy = wrapDelta(d.y - centerY, worldH);
+				const normEdge = Math.hypot(curDx / edgeRadiusX, curDy / edgeRadiusY);
+				if (normEdge > 1.35) {
+					const angle = Math.atan2(curDy, curDx);
+					d.x = posMod(centerX + Math.cos(angle) * edgeRadiusX * 1.12, worldW);
+					d.y = posMod(centerY + Math.sin(angle) * edgeRadiusY * 1.12, worldH);
+				}
+
+				d.blastVx = 0;
+				d.blastVy = 0;
+				tagRecallTargets.set(idx, { tx, ty });
+			});
+
 			camVx = 0;
 			camVy = 0;
-			camFocusTarget = {
-				x: camX + wrapDelta(target.x - camX, worldW),
-				y: camY + wrapDelta(target.y - camY, worldH),
-			};
+			lastTagFocusIdx = outOfView[0];
+			return;
+		}
+
+		// All matching cards are already in view: clicking the same tag again cycles focus gently
+		if (isSameTag && matching.length > 1) {
+			const curPos = lastTagFocusIdx !== null ? matching.indexOf(lastTagFocusIdx) : -1;
+			const bestIdx = matching[(curPos + 1) % matching.length];
+			const target = driftStates[bestIdx];
+			if (target) {
+				lastTagFocusIdx = bestIdx;
+				camVx = 0;
+				camVy = 0;
+				const hudOffsetY = (stageH * 0.04) / safeZoom;
+				camFocusTarget = {
+					x: camX + wrapDelta(target.x - camX, worldW),
+					y: camY + wrapDelta(target.y - camY, worldH) - hudOffsetY,
+					cardIndex: bestIdx,
+				};
+			}
+		} else if (matching.length > 0) {
+			lastTagFocusIdx = inView[0] ?? matching[0];
 		}
 	}
 
@@ -1795,13 +1954,21 @@
 		// Camera smooth inertial glide or tag-focus glide
 		if (viewMode === "cosmos" && pickedIndex === null && !isPanningSky && !isPinching) {
 			if (camFocusTarget) {
+				if (camFocusTarget.cardIndex !== undefined) {
+					const tracked = driftStates[camFocusTarget.cardIndex];
+					if (tracked) {
+						const hudOffsetY = (stageH * 0.04) / Math.max(camZoom, 0.5);
+						camFocusTarget.x = camX + wrapDelta(tracked.x - camX, worldW);
+						camFocusTarget.y = camY + wrapDelta(tracked.y - camY, worldH) - hudOffsetY;
+					}
+				}
 				const dx = camFocusTarget.x - camX;
 				const dy = camFocusTarget.y - camY;
 				const k = 1 - Math.exp(-dt * 7.5);
 				camX += dx * k;
 				camY += dy * k;
 				cameraMoved = true;
-				if (Math.hypot(dx, dy) < 0.8) {
+				if (Math.hypot(dx, dy) < 1.2) {
 					camX = camFocusTarget.x;
 					camY = camFocusTarget.y;
 					camFocusTarget = null;
@@ -1930,6 +2097,25 @@
 
 			for (let i = 0; i < len; i++) {
 				const d = driftStates[i];
+				const recall = tagRecallTargets.get(i);
+				if (recall && pickedIndex === null) {
+					const rdx = wrapDelta(recall.tx - d.x, worldW);
+					const rdy = wrapDelta(recall.ty - d.y, worldH);
+					const rdist = Math.hypot(rdx, rdy);
+					const rk = 1 - Math.exp(-dt * 5.6);
+					if (rdist < 1.5) {
+						d.x = posMod(recall.tx, worldW);
+						d.y = posMod(recall.ty, worldH);
+						d.resumeRamp = 0;
+						tagRecallTargets.delete(i);
+					} else {
+						d.x = posMod(d.x + rdx * rk, worldW);
+						d.y = posMod(d.y + rdy * rk, worldH);
+						d.heading = Math.atan2(rdy, rdx);
+					}
+					changed = true;
+					continue;
+				}
 				const cardPaused =
 					paused ||
 					pickedIndex !== null ||
@@ -3738,12 +3924,14 @@
 			class:overflow-visible={isGathering}
 		>
 			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pb-10">
-				{#each filteredIndices as idx}
+				{#each filteredIndices as idx (idx)}
 					{@const friend = friends[idx]}
 					{@const acc = getFriendAccent(friend, idx)}
 					<button
 						type="button"
 						data-grid-card={idx}
+						animate:flip={{ duration: isGathering ? 0 : 380, easing: cubicOut }}
+						in:scale={{ start: 0.9, opacity: 0, duration: isGathering ? 0 : 280, easing: cubicOut }}
 						on:click={(e) => pickUpCard(idx, e.currentTarget)}
 						style="
 							--card-accent: {acc.main};
