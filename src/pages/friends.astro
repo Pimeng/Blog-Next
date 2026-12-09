@@ -2,7 +2,6 @@
 import { getEntry, render } from "astro:content";
 import Markdown from "@components/common/Markdown.astro";
 import FriendsStarfield from "@/components/friends/FriendsStarfield.svelte";
-import Footer from "@/components/layout/Footer.astro";
 import Navbar from "@/components/layout/Navbar.astro";
 import { friendsPageConfig, getEnabledFriends, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
@@ -273,7 +272,7 @@ const friendOrigins = Array.from(
 
 	<Navbar />
 
-	<main transition:name="tea-main-pane" class="flex-1 w-full">
+	<main transition:name="tea-main-pane" class="flex-1 w-full flex flex-col">
 		<!-- Fullscreen Starry Cosmos & 3D Interactive Friend Business Cards -->
 		<FriendsStarfield
 			client:load
@@ -288,24 +287,14 @@ const friendOrigins = Array.from(
 			title={title}
 			description={description}
 			hasApplySection={showApply}
-		/>
-
-		<!-- Below-the-Fold Apply & Site Info Section (from friends.mdx) -->
-		{
-			showApply && (
-				<section
-					id="tea-friends-apply"
-					class="w-full border-t border-[var(--border)] bg-[var(--bg)] py-12 md:py-16"
-				>
-					<div class="tea-shell max-w-5xl">
-						<Markdown class="">
-							<Content />
-						</Markdown>
-					</div>
-				</section>
-			)
-		}
+		>
+			{
+				showApply && (
+					<Markdown class="">
+						<Content />
+					</Markdown>
+				)
+			}
+		</FriendsStarfield>
 	</main>
-
-	<Footer />
 </Layout>

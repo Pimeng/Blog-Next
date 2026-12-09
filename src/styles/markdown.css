@@ -4,6 +4,20 @@
  * Editorial Markdown & Prose Typography
  * ========================================================================== */
 
+@layer components {
+	/* Respect .not-prose blocks (e.g. friends.mdx custom layouts) without overriding @layer utilities */
+	.custom-md .not-prose {
+		line-height: 1.5;
+
+		:where(p, h1, h2, h3, h4, ul, ol) {
+			margin-top: 0;
+			margin-bottom: 0;
+			padding-bottom: 0;
+			border-bottom: 0;
+		}
+	}
+}
+
 .custom-md {
 	color: var(--ink);
 	font-size: 0.98rem;
@@ -39,24 +53,6 @@
 	--tw-prose-invert-code: var(--inline-code-color);
 	--tw-prose-invert-th-borders: var(--border-strong);
 	--tw-prose-invert-td-borders: var(--border);
-
-	/* Respect .not-prose blocks (e.g. friends.mdx custom layouts) */
-	.not-prose {
-		line-height: 1.5;
-
-		p,
-		h1,
-		h2,
-		h3,
-		h4,
-		ul,
-		ol {
-			margin-top: 0;
-			margin-bottom: 0;
-			padding-bottom: 0;
-			border-bottom: 0;
-		}
-	}
 
 	h1:not(.not-prose *),
 	h2:not(.not-prose *),
