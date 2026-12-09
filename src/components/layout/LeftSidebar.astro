@@ -119,7 +119,7 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 								aria-label={link.name}
 								class="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
 							>
-								<Icon name={link.icon} class="text-base" />
+								<Icon name={link.icon} class="text-base" is:inline />
 							</a>
 						);
 					})
@@ -132,7 +132,7 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 						href={url("/sponsor/")}
 						class="h-8 px-2.5 rounded-lg bg-[var(--accent-vivid)] text-white hover:bg-[var(--accent-hover)] transition-all hover:shadow-[var(--shadow-xs)] active:scale-95 inline-flex items-center gap-1 text-xs font-medium shrink-0"
 					>
-						<Icon name="material-symbols:local-cafe-outline" class="text-sm" />
+						<Icon name="material-symbols:local-cafe-outline" class="text-sm" is:inline />
 						<span>喝茶</span>
 					</a>
 				)
@@ -206,6 +206,7 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 							<Icon
 								name="material-symbols:visibility-outline-rounded"
 								class="text-sm text-[var(--accent)] shrink-0"
+								is:inline
 							/>
 							<span>浏览</span>
 						</span>
@@ -221,6 +222,7 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 							<Icon
 								name="material-symbols:person-outline-rounded"
 								class="text-sm text-[var(--slate)] shrink-0"
+								is:inline
 							/>
 							<span>访客</span>
 						</span>
@@ -278,7 +280,7 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 		<div class="space-y-1.5 pt-2 border-t border-[var(--border)] text-xs">
 			<div class="flex items-center justify-between text-[var(--ink-muted)]">
 				<span class="inline-flex items-center gap-1.5">
-					<Icon name="material-symbols:text-ad-outline-rounded" class="text-sm text-[var(--amber)]" />
+					<Icon name="material-symbols:text-ad-outline-rounded" class="text-sm text-[var(--amber)]" is:inline />
 					<span>总字数</span>
 				</span>
 				<span class="font-mono font-medium text-[var(--ink-secondary)]">
@@ -288,7 +290,7 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 
 			<div class="flex items-center justify-between text-[var(--ink-muted)]">
 				<span class="inline-flex items-center gap-1.5">
-					<Icon name="material-symbols:calendar-clock-outline" class="text-sm text-[var(--sage)]" />
+					<Icon name="material-symbols:calendar-clock-outline" class="text-sm text-[var(--sage)]" is:inline />
 					<span>运行天数</span>
 				</span>
 				<span
@@ -304,7 +306,7 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 				lastPostIso && (
 					<div class="flex items-center justify-between text-[var(--ink-muted)]">
 						<span class="inline-flex items-center gap-1.5">
-							<Icon name="mingcute:heartbeat-line" class="text-sm text-[var(--rose)]" />
+							<Icon name="mingcute:heartbeat-line" class="text-sm text-[var(--rose)]" is:inline />
 							<span>最近更新</span>
 						</span>
 						<span
@@ -323,7 +325,7 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 					<>
 						<div class="flex items-center justify-between text-[var(--ink-muted)]">
 							<span class="inline-flex items-center gap-1.5">
-								<Icon name="material-symbols:query-stats-rounded" class="text-sm text-[var(--slate)]" />
+								<Icon name="material-symbols:query-stats-rounded" class="text-sm text-[var(--slate)]" is:inline />
 								<span>总浏览量</span>
 							</span>
 							<UmamiStat
@@ -336,7 +338,7 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 						</div>
 						<div class="flex items-center justify-between text-[var(--ink-muted)]">
 							<span class="inline-flex items-center gap-1.5">
-								<Icon name="material-symbols:groups-outline-rounded" class="text-sm text-[var(--accent)]" />
+								<Icon name="material-symbols:groups-outline-rounded" class="text-sm text-[var(--accent)]" is:inline />
 								<span>总访客数</span>
 							</span>
 							<UmamiStat
