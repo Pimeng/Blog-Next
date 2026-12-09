@@ -273,8 +273,9 @@ const umamiStatsConfig = {
 					}
 
 					async function updateElement(element: HTMLElement) {
-						// Skip stats inside hidden cards (e.g. unrevealed infinite-scroll posts)
-						if (element.closest(".hidden")) return;
+						// Skip stats inside unrevealed infinite-scroll post cards
+						// (avoid `.closest(".hidden")` which also matches responsive wrappers like `hidden lg:block`)
+						if (element.closest("[data-post-card].hidden")) return;
 
 						const metric = element.dataset.umamiStatMetric || "pageviews";
 						const path = element.dataset.umamiStatPath || "";
