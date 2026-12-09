@@ -95,7 +95,7 @@
 
 	// 17 densely-packed (0.5px step) borderless solid Z-slices (-4.0px .. +4.0px) between back (-4.5px) & front (+4.5px)
 	// Sub-pixel spacing + borderless continuous color ramp eliminates all Moire banding on rounded corners!
-	const CARD_THICKNESS_SLICES = [
+	const CARD_THICKNESS_SLICES_DESKTOP = [
 		{ z: -4.0, tone: "edge" },
 		{ z: -3.5, tone: "edge" },
 		{ z: -3.0, tone: "edge" },
@@ -113,6 +113,15 @@
 		{ z: 3.0, tone: "edge" },
 		{ z: 3.5, tone: "edge" },
 		{ z: 4.0, tone: "edge" },
+	] as const;
+
+	// Mobile-friendly 5-slice slab reduces 3D overdraw by ~70% while keeping clear metallic edge thickness
+	const CARD_THICKNESS_SLICES_MOBILE = [
+		{ z: -3.5, tone: "edge" },
+		{ z: -1.75, tone: "mid" },
+		{ z: 0, tone: "core" },
+		{ z: 1.75, tone: "mid" },
+		{ z: 3.5, tone: "edge" },
 	] as const;
 
 	const ACCENT_PALETTE: Record<string, { main: string; soft: string }> = {
@@ -249,6 +258,17 @@
 	let poofFrames: HTMLCanvasElement[] = [];
 	let smokeFrames: HTMLCanvasElement[] = [];
 	let fxCanvasEl: HTMLCanvasElement;
+	let fxCtx: CanvasRenderingContext2D | null = null;
+	let fxHasContent = false;
+	let fxW = 1440;
+	let fxH = 780;
+	let spriteBuildIdleId: number | null = null;
+	let spriteBuildDone = false;
+	let spriteBuildNextVariant = 0;
+	let spriteBuildNextFrame = 0;
+	let spriteBuildLobesCache: Array<{ x: number; y: number; r: number; phase: number }> | null = null;
+	let spriteBuildDitherCache: Float32Array | null = null;
+	let spriteBuildSmoothErodeCache: Float32Array | null = null;
 	const MC_FUSE_URL = "/assets/audio/mc-fuse.mp3";
 	const MC_EXPLODE_URLS = [
 		"/assets/audio/mc-explode1.mp3",
@@ -264,10 +284,17 @@
 	let activeFuseEl: HTMLAudioElement | null = null;
 
 	// Container, Starfield Canvas & 2D Roaming Camera + Zoom
+	let isMobile = false;
+	let isStageVisible = true;
+	let isDocumentVisible = true;
+	let starFrameSkip = 0;
 	let stageEl: HTMLDivElement;
+	let bgViewportEl: HTMLDivElement;
 	let skyLayerEl: HTMLDivElement;
 	let backdropEl: HTMLDivElement;
 	let canvasEl: HTMLCanvasElement;
+	let starCtx: CanvasRenderingContext2D | null = null;
+	let driftCardEls: Array<HTMLButtonElement | null> = [];
 	let stageW = 1440;
 	let stageH = 780;
 	let worldW = 2200;
@@ -385,6 +412,10 @@
 	let levelTargetY = 0;
 	const AUTO_LEVEL_DELAY = 0.26;
 
+	$: thicknessSlices = isMobile
+		? CARD_THICKNESS_SLICES_MOBILE
+		: CARD_THICKNESS_SLICES_DESKTOP;
+
 	$: allTags = [...new Set(friends.flatMap((f) => f.tags || []))].sort();
 
 	function matchesTag(friend: StarFriend): boolean {
@@ -419,6 +450,13 @@
 	}
 	$: driftBoxW = Math.round(DRIFT_CARD_W * cardLod);
 	$: driftBoxH = Math.round(DRIFT_CARD_H * cardLod);
+	$: if (
+		viewMode === "cosmos" &&
+		driftStates.length > 0 &&
+		(selectedTag || hoveredIndex !== undefined || pickedIndex !== undefined || cardLod)
+	) {
+		void svelteTick().then(() => applyDriftCardTransforms());
+	}
 
 	// Smooth continuous nebula parallax (never wraps abruptly and never shrinks inside viewport at low zoom)
 	$: nebulaShiftX1 = Math.sin(-camX * 0.0014) * 95;
@@ -542,7 +580,9 @@
 	function initStars(w: number, h: number) {
 		const tileW = w * 1.6;
 		const tileH = h * 1.6;
-		const count = Math.min(440, Math.max(220, Math.floor((tileW * tileH) / 5600)));
+		const count = isMobile
+			? Math.min(130, Math.max(80, Math.floor((tileW * tileH) / 11000)))
+			: Math.min(440, Math.max(220, Math.floor((tileW * tileH) / 5600)));
 		const starColors = [
 			"#ffffff",
 			"#fff4e8",
@@ -662,144 +702,10 @@
 
 	// =========================================================================
 	// Authentic Vanilla Minecraft 16-Frame Explosion (32x32) & 8-Frame Poof/Smoke (8x8) Sprites
+	// Incremental chunked builder avoids blocking the main thread on mobile click!
 	// =========================================================================
-	function buildMinecraftSprites() {
-		if (typeof document === "undefined" || explosionFrames.length > 0) return;
-
-		// Build 3 seeded variations of vanilla 16-frame 32x32 explosion_0..15 pixel sprites
-		const variants: HTMLCanvasElement[][] = [];
-		for (let v = 0; v < 3; v++) {
-			const rand = mulberry32(90421 + v * 7919);
-			// Pre-generate 10 organic cloud lobes inside the 32x32 cell
-			const lobes = Array.from({ length: 10 }, (_, idx) => {
-				const ang = (idx / 10) * Math.PI * 2 + (rand() - 0.5) * 0.55;
-				const dist = idx < 3 ? rand() * 0.24 : 0.28 + rand() * 0.34;
-				return {
-					x: Math.cos(ang) * dist,
-					y: Math.sin(ang) * dist,
-					r: 0.34 + rand() * 0.24,
-					phase: rand() * Math.PI * 2,
-				};
-			});
-			// Deterministic per-pixel dither & erosion map (32x32)
-			const dither = new Float32Array(32 * 32);
-			const erodeNoise = new Float32Array(32 * 32);
-			for (let i = 0; i < 32 * 32; i++) {
-				dither[i] = rand();
-				erodeNoise[i] = rand();
-			}
-			// Smooth erodeNoise slightly (2x2 box) so erosion eats chunky Minecraft pixel clumps
-			const smoothErode = new Float32Array(32 * 32);
-			for (let y = 0; y < 32; y++) {
-				for (let x = 0; x < 32; x++) {
-					const x1 = Math.min(31, x + 1);
-					const y1 = Math.min(31, y + 1);
-					smoothErode[y * 32 + x] =
-						(erodeNoise[y * 32 + x] +
-							erodeNoise[y * 32 + x1] +
-							erodeNoise[y1 * 32 + x] +
-							erodeNoise[y1 * 32 + x1]) *
-						0.25;
-				}
-			}
-
-			const frames: HTMLCanvasElement[] = [];
-			for (let f = 0; f < 16; f++) {
-				const canvas = document.createElement("canvas");
-				canvas.width = 32;
-				canvas.height = 32;
-				const ctx = canvas.getContext("2d");
-				if (!ctx) {
-					frames.push(canvas);
-					continue;
-				}
-				const img = ctx.createImageData(32, 32);
-				const data = img.data;
-				const t = f / 15; // 0 .. 1
-
-				// Envelope matches vanilla explosion_0..15: tight flash -> huge billowing cloud -> hollowing wisps -> specks
-				const cloudScale =
-					f === 0
-						? 0.48
-						: f === 1
-							? 0.74
-							: f <= 5
-								? 0.86 + (f - 2) * 0.045
-								: 1.0 + (f - 5) * 0.015;
-				// Hollowing erosion ramps up from frame 5 -> 15
-				const erodeCutoff =
-					f < 4 ? -0.3 : f < 10 ? (f - 3) * 0.105 : 0.63 + (f - 9) * 0.058;
-				// Base luminance steps from blinding white (f=0) down to dark vanilla soot gray (f=15)
-				const baseLum =
-					f === 0
-						? 255
-						: f <= 2
-							? 248 - f * 6
-							: f <= 6
-								? 234 - (f - 2) * 14
-								: Math.max(76, 178 - (f - 6) * 11.5);
-
-				for (let py = 0; py < 32; py++) {
-					for (let px = 0; px < 32; px++) {
-						const nx = (px - 15.5) / (14.5 * cloudScale);
-						const ny = (py - 15.5) / (14.5 * cloudScale);
-						const distC = Math.hypot(nx, ny);
-						if (distC > 1.15) continue;
-
-						// Metaball density across the 10 lumpy lobes (slight radial expansion with t)
-						let field = 0;
-						for (let l = 0; l < lobes.length; l++) {
-							const lb = lobes[l];
-							const spread = 1 + t * 0.28;
-							const dx = nx - lb.x * spread;
-							const dy = ny - lb.y * spread;
-							const d2 = dx * dx + dy * dy;
-							const r2 = lb.r * lb.r;
-							if (d2 < r2 * 2.1) {
-								field += Math.max(0, 1 - d2 / (r2 * 1.45));
-							}
-						}
-
-						const idx = py * 32 + px;
-						const pixNoise = dither[idx];
-						const chunkNoise = smoothErode[idx];
-
-						// Center hollowing after frame 5 (classic vanilla ring breakup)
-						const centerHollow =
-							f >= 5
-								? Math.max(0, 1 - distC / (0.45 + (f - 5) * 0.065)) *
-									(0.28 + (f - 5) * 0.075)
-								: 0;
-
-						const density = field * 0.72 + (chunkNoise - 0.5) * 0.34 - centerHollow;
-						if (density < 0.34 + erodeCutoff) continue;
-
-						// Directional top-left Minecraft cloud shading + quantized pixel dither
-						const shadeDir = (-nx * 0.55 - ny * 0.65) * 28;
-						const depthBoost = clamp((density - (0.34 + erodeCutoff)) * 42, -16, 26);
-						const grain = (pixNoise - 0.5) * 26;
-						// Quantize luminance to 16-level vanilla pixel steps
-						const rawLum = clamp(baseLum + shadeDir + depthBoost + grain, 48, 255);
-						const qLum = Math.round(rawLum / 16) * 16;
-
-						// Frame 0..1 has a tiny warm cream highlight just like vanilla flash
-						const rCol = clamp(qLum + (f <= 1 ? 4 : 0), 0, 255);
-						const gCol = clamp(qLum + (f === 0 ? 2 : 0), 0, 255);
-						const bCol = clamp(qLum - (f <= 1 ? 3 : 0), 0, 255);
-
-						const o = idx * 4;
-						data[o] = rCol;
-						data[o + 1] = gCol;
-						data[o + 2] = bCol;
-						data[o + 3] = 255;
-					}
-				}
-				ctx.putImageData(img, 0, 0);
-				frames.push(canvas);
-			}
-			variants.push(frames);
-		}
-		explosionFrames = variants;
+	function ensurePuffSprites() {
+		if (typeof document === "undefined" || poofFrames.length > 0) return;
 
 		// Build 8-frame 8x8 vanilla generic_7..0 pixel puff sprites (poof = white/light-gray, smoke = dark-gray)
 		const puffMasks: string[][] = [
@@ -917,9 +823,199 @@
 		smokeFrames = makePuffSet(["#9a9a9a", "#7c7c7c", "#5e5e5e", "#424242"]);
 	}
 
+	function initExplosionVariantSeed(v: number) {
+		const rand = mulberry32(90421 + v * 7919);
+		spriteBuildLobesCache = Array.from({ length: 10 }, (_, idx) => {
+			const ang = (idx / 10) * Math.PI * 2 + (rand() - 0.5) * 0.55;
+			const dist = idx < 3 ? rand() * 0.24 : 0.28 + rand() * 0.34;
+			return {
+				x: Math.cos(ang) * dist,
+				y: Math.sin(ang) * dist,
+				r: 0.34 + rand() * 0.24,
+				phase: rand() * Math.PI * 2,
+			};
+		});
+		const dither = new Float32Array(32 * 32);
+		const erodeNoise = new Float32Array(32 * 32);
+		for (let i = 0; i < 32 * 32; i++) {
+			dither[i] = rand();
+			erodeNoise[i] = rand();
+		}
+		const smoothErode = new Float32Array(32 * 32);
+		for (let y = 0; y < 32; y++) {
+			for (let x = 0; x < 32; x++) {
+				const x1 = Math.min(31, x + 1);
+				const y1 = Math.min(31, y + 1);
+				smoothErode[y * 32 + x] =
+					(erodeNoise[y * 32 + x] +
+						erodeNoise[y * 32 + x1] +
+						erodeNoise[y1 * 32 + x] +
+						erodeNoise[y1 * 32 + x1]) *
+					0.25;
+			}
+		}
+		spriteBuildDitherCache = dither;
+		spriteBuildSmoothErodeCache = smoothErode;
+	}
+
+	function buildMinecraftSpriteChunk(maxFrames: number): boolean {
+		if (typeof document === "undefined" || spriteBuildDone) return true;
+		ensurePuffSprites();
+
+		// Mobile only needs 1 seeded variant (16 frames, varied via flipX/flipY); desktop builds 3
+		const targetVariants = isMobile ? 1 : 3;
+		let built = 0;
+
+		while (spriteBuildNextVariant < targetVariants && built < maxFrames) {
+			if (spriteBuildNextFrame === 0) {
+				initExplosionVariantSeed(spriteBuildNextVariant);
+				if (!explosionFrames[spriteBuildNextVariant]) {
+					explosionFrames[spriteBuildNextVariant] = [];
+				}
+			}
+			const lobes = spriteBuildLobesCache!;
+			const dither = spriteBuildDitherCache!;
+			const smoothErode = spriteBuildSmoothErodeCache!;
+			const f = spriteBuildNextFrame;
+
+			const canvas = document.createElement("canvas");
+			canvas.width = 32;
+			canvas.height = 32;
+			const ctx = canvas.getContext("2d");
+			if (ctx) {
+				const img = ctx.createImageData(32, 32);
+				const data = img.data;
+				const t = f / 15;
+				const cloudScale =
+					f === 0
+						? 0.48
+						: f === 1
+							? 0.74
+							: f <= 5
+								? 0.86 + (f - 2) * 0.045
+								: 1.0 + (f - 5) * 0.015;
+				const erodeCutoff =
+					f < 4 ? -0.3 : f < 10 ? (f - 3) * 0.105 : 0.63 + (f - 9) * 0.058;
+				const baseLum =
+					f === 0
+						? 255
+						: f <= 2
+							? 248 - f * 6
+							: f <= 6
+								? 234 - (f - 2) * 14
+								: Math.max(76, 178 - (f - 6) * 11.5);
+				const spread = 1 + t * 0.28;
+
+				for (let py = 0; py < 32; py++) {
+					for (let px = 0; px < 32; px++) {
+						const nx = (px - 15.5) / (14.5 * cloudScale);
+						const ny = (py - 15.5) / (14.5 * cloudScale);
+						const distC = Math.hypot(nx, ny);
+						if (distC > 1.15) continue;
+
+						let field = 0;
+						for (let l = 0; l < lobes.length; l++) {
+							const lb = lobes[l];
+							const dx = nx - lb.x * spread;
+							const dy = ny - lb.y * spread;
+							const d2 = dx * dx + dy * dy;
+							const r2 = lb.r * lb.r;
+							if (d2 < r2 * 2.1) {
+								field += Math.max(0, 1 - d2 / (r2 * 1.45));
+							}
+						}
+
+						const idx = py * 32 + px;
+						const pixNoise = dither[idx];
+						const chunkNoise = smoothErode[idx];
+						const centerHollow =
+							f >= 5
+								? Math.max(0, 1 - distC / (0.45 + (f - 5) * 0.065)) *
+									(0.28 + (f - 5) * 0.075)
+								: 0;
+						const density = field * 0.72 + (chunkNoise - 0.5) * 0.34 - centerHollow;
+						if (density < 0.34 + erodeCutoff) continue;
+
+						const shadeDir = (-nx * 0.55 - ny * 0.65) * 28;
+						const depthBoost = clamp((density - (0.34 + erodeCutoff)) * 42, -16, 26);
+						const grain = (pixNoise - 0.5) * 26;
+						const rawLum = clamp(baseLum + shadeDir + depthBoost + grain, 48, 255);
+						const qLum = Math.round(rawLum / 16) * 16;
+
+						const rCol = clamp(qLum + (f <= 1 ? 4 : 0), 0, 255);
+						const gCol = clamp(qLum + (f === 0 ? 2 : 0), 0, 255);
+						const bCol = clamp(qLum - (f <= 1 ? 3 : 0), 0, 255);
+
+						const o = idx * 4;
+						data[o] = rCol;
+						data[o + 1] = gCol;
+						data[o + 2] = bCol;
+						data[o + 3] = 255;
+					}
+				}
+				ctx.putImageData(img, 0, 0);
+			}
+			explosionFrames[spriteBuildNextVariant].push(canvas);
+			spriteBuildNextFrame++;
+			built++;
+
+			if (spriteBuildNextFrame >= 16) {
+				spriteBuildNextFrame = 0;
+				spriteBuildNextVariant++;
+			}
+		}
+
+		if (spriteBuildNextVariant >= targetVariants) {
+			spriteBuildDone = true;
+			spriteBuildLobesCache = null;
+			spriteBuildDitherCache = null;
+			spriteBuildSmoothErodeCache = null;
+			return true;
+		}
+		return false;
+	}
+
+	function scheduleSpritePrebuild() {
+		if (spriteBuildDone || spriteBuildIdleId !== null || typeof window === "undefined") return;
+		const runChunk = () => {
+			spriteBuildIdleId = null;
+			const done = buildMinecraftSpriteChunk(isMobile ? 2 : 4);
+			if (!done) {
+				scheduleSpritePrebuild();
+			}
+		};
+		if ("requestIdleCallback" in window) {
+			spriteBuildIdleId = (
+				window as unknown as {
+					requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number;
+				}
+			).requestIdleCallback(runChunk, { timeout: 220 });
+		} else {
+			spriteBuildIdleId = window.setTimeout(runChunk, 40);
+		}
+	}
+
+	function cancelSpritePrebuild() {
+		if (spriteBuildIdleId === null || typeof window === "undefined") return;
+		if ("cancelIdleCallback" in window) {
+			(
+				window as unknown as { cancelIdleCallback: (id: number) => void }
+			).cancelIdleCallback(spriteBuildIdleId);
+		} else {
+			clearTimeout(spriteBuildIdleId);
+		}
+		spriteBuildIdleId = null;
+	}
+
+	function buildMinecraftSprites() {
+		if (typeof document === "undefined" || spriteBuildDone) return;
+		buildMinecraftSpriteChunk(64);
+	}
+
 	function spawnLaunchPuff(x: number, y: number) {
 		// Mini vanilla TNT-cannon muzzle puff at bottom-center when TNT launches out
-		for (let i = 0; i < 14; i++) {
+		const count = isMobile ? 8 : 14;
+		for (let i = 0; i < count; i++) {
 			const ang = -Math.PI * (0.15 + Math.random() * 0.7);
 			const spd = 90 + Math.random() * 240;
 			mcParticles.push({
@@ -943,8 +1039,8 @@
 
 	function spawnFuseSmoke() {
 		// Vanilla Minecraft primed TNT emits crisp 8x8 gray pixel smoke puffs rising from the top fuse
-		const cx = stageW / 2 + tntPosX + tntJitterX;
-		const cy = stageH / 2 + tntPosY - 54 * tntScale + tntJitterY;
+		const cx = fxW / 2 + tntPosX + tntJitterX;
+		const cy = fxH / 2 + tntPosY - 54 * tntScale + tntJitterY;
 		mcParticles.push({
 			kind: Math.random() < 0.72 ? "smoke" : "poof",
 			x: cx + (Math.random() - 0.5) * 14,
@@ -965,22 +1061,27 @@
 
 	function spawnMinecraftExplosion(cx: number, cy: number) {
 		buildMinecraftSprites();
-		const maxDist = Math.hypot(stageW / 2, stageH / 2) || 1;
+		const variantCount = Math.max(1, explosionFrames.length);
+		const maxDist = Math.hypot(fxW / 2, fxH / 2) || 1;
 
-		// Layer 1: Full-page overlapping vanilla 16-frame pixel explosion_0..15 sprites
-		// Spawns in rapid radial waves so the classic chunky white/gray clouds blanket the entire screen!
-		const stepX = Math.max(130, Math.min(200, stageW / 8));
-		const stepY = Math.max(120, Math.min(180, stageH / 5.5));
-		const cols = Math.ceil(stageW / stepX);
-		const rows = Math.ceil(stageH / stepY);
+		// Layer 1: Viewport-bounded overlapping vanilla 16-frame pixel explosion_0..15 sprites
+		// Uses viewport dimensions (fxW x fxH) so tall mobile grid pages never spawn 100+ offscreen clouds!
+		const stepX = isMobile
+			? Math.max(150, fxW / 3.2)
+			: Math.max(130, Math.min(200, fxW / 8));
+		const stepY = isMobile
+			? Math.max(160, fxH / 4.2)
+			: Math.max(120, Math.min(180, fxH / 5.5));
+		const cols = Math.max(1, Math.ceil(fxW / stepX));
+		const rows = Math.max(1, Math.ceil(fxH / stepY));
 
 		for (let r = 0; r <= rows; r++) {
 			for (let c = 0; c <= cols; c++) {
-				const px = (c / cols) * stageW + (Math.random() - 0.5) * stepX * 0.65;
-				const py = (r / rows) * stageH + (Math.random() - 0.5) * stepY * 0.65;
+				const px = (c / cols) * fxW + (Math.random() - 0.5) * stepX * 0.65;
+				const py = (r / rows) * fxH + (Math.random() - 0.5) * stepY * 0.65;
 				const dist = Math.hypot(px - cx, py - cy);
 				const waveDelay = (dist / maxDist) * 0.13 + Math.random() * 0.04;
-				const spriteSize = Math.max(stepX, stepY) * (1.45 + Math.random() * 0.75);
+				const spriteSize = Math.max(stepX, stepY) * (1.45 + Math.random() * 0.65);
 
 				mcParticles.push({
 					kind: "explosion",
@@ -989,7 +1090,7 @@
 					vx: ((px - cx) / Math.max(40, dist)) * (25 + Math.random() * 45),
 					vy: ((py - cy) / Math.max(40, dist)) * (25 + Math.random() * 45) - 12,
 					size: spriteSize,
-					variant: Math.floor(Math.random() * 3),
+					variant: Math.floor(Math.random() * variantCount),
 					flipX: Math.random() < 0.5,
 					flipY: Math.random() < 0.5,
 					delay: waveDelay,
@@ -1002,20 +1103,21 @@
 		}
 
 		// Layer 2: Dense epicenter vanilla explosion cluster (immediate t=0 punch!)
-		for (let i = 0; i < 16; i++) {
-			const ang = (i / 16) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-			const rad = i < 4 ? Math.random() * 45 : 70 + Math.random() * 190;
+		const epicenterCount = isMobile ? 7 : 16;
+		for (let i = 0; i < epicenterCount; i++) {
+			const ang = (i / epicenterCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+			const rad = i < 3 ? Math.random() * 40 : 65 + Math.random() * (isMobile ? 120 : 190);
 			mcParticles.push({
 				kind: "explosion",
 				x: cx + Math.cos(ang) * rad,
 				y: cy + Math.sin(ang) * rad,
 				vx: Math.cos(ang) * (50 + Math.random() * 90),
 				vy: Math.sin(ang) * (50 + Math.random() * 90),
-				size: 210 + Math.random() * 130,
-				variant: Math.floor(Math.random() * 3),
+				size: (isMobile ? 170 : 210) + Math.random() * (isMobile ? 90 : 130),
+				variant: Math.floor(Math.random() * variantCount),
 				flipX: Math.random() < 0.5,
 				flipY: Math.random() < 0.5,
-				delay: i < 4 ? 0 : Math.random() * 0.06,
+				delay: i < 3 ? 0 : Math.random() * 0.06,
 				life: 0,
 				maxLife: 0.58 + Math.random() * 0.24,
 				drag: 3.2,
@@ -1024,9 +1126,10 @@
 		}
 
 		// Layer 3: Vanilla Minecraft radial white `poof` (generic_7..0) & trailing dark `smoke` puffs
-		for (let i = 0; i < 64; i++) {
-			const ang = (i / 64) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
-			const spd = 220 + Math.random() * 760;
+		const puffCount = isMobile ? 22 : 64;
+		for (let i = 0; i < puffCount; i++) {
+			const ang = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
+			const spd = 220 + Math.random() * (isMobile ? 540 : 760);
 			const isDarkSmoke = i % 4 === 0;
 			mcParticles.push({
 				kind: isDarkSmoke ? "smoke" : "poof",
@@ -1048,7 +1151,7 @@
 	}
 
 	function drawBlastFx(ctx: CanvasRenderingContext2D, dt: number) {
-		ctx.clearRect(0, 0, stageW, stageH);
+		ctx.clearRect(0, 0, fxW, fxH);
 		// Crisp nearest-neighbor scaling so every explosion sprite looks 100% authentic Minecraft pixel art!
 		ctx.imageSmoothingEnabled = false;
 
@@ -1090,14 +1193,17 @@
 			const dx = Math.round(p.x);
 			const dy = Math.round(p.y);
 
-			ctx.save();
-			ctx.translate(dx, dy);
 			if (p.flipX || p.flipY) {
+				ctx.save();
+				ctx.translate(dx, dy);
 				ctx.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
+				ctx.drawImage(sprite, -Math.round(s / 2), -Math.round(s / 2), s, s);
+				ctx.restore();
+			} else {
+				ctx.drawImage(sprite, dx - Math.round(s / 2), dy - Math.round(s / 2), s, s);
 			}
-			ctx.drawImage(sprite, -Math.round(s / 2), -Math.round(s / 2), s, s);
-			ctx.restore();
 		}
+		fxHasContent = true;
 	}
 
 	function cancelGatherAnims() {
@@ -1165,8 +1271,9 @@
 
 		isGathering = true;
 		viewMode = "grid";
-		// Lazily preload real Minecraft TNT audio only when user enters overview (0 KB cost on initial load)
+		// Lazily preload real Minecraft TNT audio & chunked pixel sprites while user browses overview
 		preloadMcTntAudio();
+		scheduleSpritePrebuild();
 		await svelteTick();
 
 		if (!stageEl) {
@@ -1178,6 +1285,7 @@
 			stageEl.querySelectorAll<HTMLElement>("[data-grid-card]"),
 		);
 		const anims: Animation[] = [];
+		const vh = typeof window !== "undefined" ? window.innerHeight : stageH;
 
 		gridEls.forEach((el, order) => {
 			const idx = Number(el.dataset.gridCard);
@@ -1185,6 +1293,10 @@
 			if (!snap) return;
 
 			const r = el.getBoundingClientRect();
+			// On mobile/tall grids, skip creating WAAPI animations for cards far below the fold
+			if (isMobile && (r.top > vh + 180 || r.bottom < -180)) {
+				return;
+			}
 			const targetCx = r.left - stageRect.left + r.width / 2;
 			const targetCy = r.top - stageRect.top + r.height / 2;
 			const dx = snap.cx - targetCx;
@@ -1359,7 +1471,9 @@
 			viewMode = "cosmos";
 			return;
 		}
-		buildMinecraftSprites();
+		syncFxCanvasSize();
+		ensurePuffSprites();
+		scheduleSpritePrebuild();
 		cancelGatherAnims();
 		hoveredIndex = null;
 		tntPhase = "priming";
@@ -1367,7 +1481,7 @@
 		tntFlashWhite = true;
 		tntScale = 1.52;
 		tntPosX = 0;
-		tntPosY = stageH * 0.52 + 76;
+		tntPosY = fxH * 0.52 + 76;
 		tntRotX = -38;
 		tntRotY = 22;
 		tntRotZ = -8;
@@ -1376,26 +1490,34 @@
 		tntShadowOpacity = 0;
 		tntShadowScale = 0.5;
 		tntSparkAccum = 0;
-		// Muzzle blast puff right at bottom-center like a Minecraft TNT cannon launch!
-		spawnLaunchPuff(stageW / 2, stageH - 18);
+		// Muzzle blast puff right at bottom-center of viewport like a Minecraft TNT cannon launch!
+		spawnLaunchPuff(fxW / 2, fxH - 18);
 		playTntLaunchAndFuse(TNT_PRIME_DURATION);
+		resumeLoop();
 	}
 
 	function detonateTntIntoCosmos() {
-		const stageRect = stageEl?.getBoundingClientRect();
+		syncFxCanvasSize();
 		const gridRects = new Map<number, { cx: number; cy: number; w: number }>();
 
-		if (stageEl && stageRect) {
+		if (stageEl) {
 			const els = stageEl.querySelectorAll<HTMLElement>("[data-grid-card]");
 			els.forEach((el) => {
-				const idx = Number(el.dataset.gridCard);
 				const r = el.getBoundingClientRect();
+				// Only anchor cards currently visible (or just outside) the viewport; off-screen cards scatter radially
+				if (r.bottom < -160 || r.top > fxH + 160) return;
+				const idx = Number(el.dataset.gridCard);
 				gridRects.set(idx, {
-					cx: r.left - stageRect.left + r.width / 2,
-					cy: r.top - stageRect.top + r.height / 2,
+					cx: r.left + r.width / 2,
+					cy: r.top + r.height / 2,
 					w: r.width,
 				});
 			});
+		}
+
+		// Reset page scroll cleanly before collapsing tall mobile grid back to 100dvh cosmos
+		if (typeof window !== "undefined" && window.scrollY > 0) {
+			window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
 		}
 
 		// Reset camera cleanly & switch straight to cosmos at the exact explosion frame
@@ -1409,8 +1531,8 @@
 		paused = false;
 		viewMode = "cosmos";
 
-		const epiX = stageW / 2;
-		const epiY = stageH / 2;
+		const epiX = fxW / 2;
+		const epiY = fxH / 2;
 
 		for (let i = 0; i < driftStates.length; i++) {
 			const d = driftStates[i];
@@ -1425,7 +1547,7 @@
 					dist < 36 ? i * 2.39996 + 0.4 : Math.atan2(ry, rx);
 				const angle = baseAngle + (Math.random() - 0.5) * 0.42;
 				// Closer cards receive stronger TNT impulse so everything scatters organically across the sky
-				const proxBoost = clamp(1 - dist / Math.max(360, stageW * 0.55), 0.15, 1);
+				const proxBoost = clamp(1 - dist / Math.max(360, fxW * 0.55), 0.15, 1);
 				const blastSpeed = 380 + proxBoost * 460 + Math.random() * 140;
 
 				d.blastVx = Math.cos(angle) * blastSpeed;
@@ -1440,16 +1562,24 @@
 				d.renderTilt = 0;
 				d.resumeRamp = 1;
 			} else {
-				// Filtered-out cards still get a gentle radial nudge
+				// Off-screen / filtered cards launch outward from a tight ring around center
 				const ang = i * 2.39996;
-				d.blastVx = Math.cos(ang) * 260;
-				d.blastVy = Math.sin(ang) * 260;
+				const ringR = 110 + (i % 5) * 38;
+				d.x = posMod(camX + Math.cos(ang) * ringR, worldW);
+				d.y = posMod(camY + Math.sin(ang) * ringR, worldH);
+				d.blastVx = Math.cos(ang) * (280 + (i % 4) * 70);
+				d.blastVy = Math.sin(ang) * (280 + (i % 4) * 70);
 				d.blastSpin = (Math.random() - 0.5) * 60;
 				d.blastScaleRatio = 1;
+				d.heading = ang;
+				d.renderTilt = 0;
 				d.resumeRamp = 1;
 			}
 		}
-		driftStates = driftStates;
+
+		void svelteTick().then(() => {
+			applyDriftCardTransforms();
+		});
 
 		// Trigger vanilla Minecraft 16-frame pixel explosion, crisp flash, sound & damped camera shake
 		spawnMinecraftExplosion(epiX, epiY);
@@ -1478,6 +1608,51 @@
 		}
 	}
 
+	function applyDriftCardTransforms() {
+		if (viewMode !== "cosmos" || driftStates.length === 0) return;
+		const halfW = driftBoxW / 2;
+		const halfH = driftBoxH / 2;
+		const cullPadX = halfW * 1.45 + 48;
+		const cullPadY = halfH * 1.45 + 48;
+
+		for (let i = 0; i < driftStates.length; i++) {
+			const el = driftCardEls[i];
+			if (!el) continue;
+			const d = driftStates[i];
+			const dx = wrapDelta(d.x - camX, worldW);
+			const dy = wrapDelta(d.y - camY, worldH);
+			const sx = stageW / 2 + dx * camZoom;
+			const sy = stageH / 2 + dy * camZoom;
+
+			// Off-screen culling: hide cards completely outside viewport to skip GPU layer compositing
+			const offscreen =
+				sx < -cullPadX ||
+				sx > stageW + cullPadX ||
+				sy < -cullPadY ||
+				sy > stageH + cullPadY;
+			if (offscreen || pickedIndex === i) {
+				if (el.style.visibility !== "hidden") {
+					el.style.visibility = "hidden";
+				}
+				continue;
+			}
+
+			const marginX = Math.max(0, worldW / 2 - Math.abs(dx));
+			const marginY = Math.max(0, worldH / 2 - Math.abs(dy));
+			const seamFade = Math.min(1, marginX / 48, marginY / 48);
+			const matched = matchesTag(friends[i]);
+			const cardBaseOp = matched ? (hoveredIndex === i ? 1 : d.baseOpacity) : 0.1;
+			const scale = (DRIFT_BASE_SCALE * d.depth * camZoom * d.blastScaleRatio) / cardLod;
+
+			if (el.style.visibility !== "visible") {
+				el.style.visibility = "visible";
+			}
+			el.style.transform = `translate3d(${(sx - halfW).toFixed(1)}px, ${(sy - halfH).toFixed(1)}px, 0) scale(${scale.toFixed(4)}) rotate(${d.renderTilt.toFixed(2)}deg)`;
+			el.style.opacity = (cardBaseOp * seamFade).toFixed(3);
+			el.style.pointerEvents = !matched || seamFade < 0.08 ? "none" : "";
+		}
+	}
+
 	function drawStarfield(ctx: CanvasRenderingContext2D, nowSec: number, dt: number) {
 		ctx.clearRect(0, 0, stageW, stageH);
 		const halfW = stageW / 2;
@@ -1501,11 +1676,17 @@
 
 			ctx.globalAlpha = Math.min(1, s.alpha * tw);
 			ctx.fillStyle = s.color;
-			ctx.beginPath();
-			ctx.arc(px, py, sr, 0, Math.PI * 2);
-			ctx.fill();
+			// Fast fillRect for sub-1.35px stars avoids expensive per-star path tessellation on mobile GPUs
+			if (sr < 1.35 || isMobile) {
+				const d = sr * 1.85;
+				ctx.fillRect(px - sr, py - sr, d, d);
+			} else {
+				ctx.beginPath();
+				ctx.arc(px, py, sr, 0, Math.PI * 2);
+				ctx.fill();
+			}
 
-			if (sr > 1.45 && tw > 0.82) {
+			if (!isMobile && sr > 1.45 && tw > 0.82) {
 				ctx.globalAlpha = 0.25 * tw;
 				ctx.fillRect(px - sr * 2.4, py - 0.35, sr * 4.8, 0.7);
 				ctx.fillRect(px - 0.35, py - sr * 2.4, 0.7, sr * 4.8);
@@ -1568,19 +1749,27 @@
 	}
 
 	function tick(ts: number) {
+		if (!isDocumentVisible || (!isStageVisible && tntPhase === "idle" && pickedIndex === null)) {
+			rafId = 0;
+			lastTs = 0;
+			return;
+		}
 		if (!lastTs) lastTs = ts;
 		const dt = Math.min(0.04, Math.max(0.001, (ts - lastTs) / 1000));
 		lastTs = ts;
 		const nowSec = ts / 1000;
 
 		// Smooth cursor-anchored wheel zoom easing
+		let cameraMoved = false;
 		if (viewMode === "cosmos" && pickedIndex === null && !isPinching) {
 			const zoomDiff = camZoomTarget - camZoom;
 			if (Math.abs(zoomDiff) > 0.0005) {
 				const step = camZoom + zoomDiff * (1 - Math.exp(-dt * 15));
 				applyZoomAtPoint(step, zoomAnchorX, zoomAnchorY);
+				cameraMoved = true;
 			} else if (camZoom !== camZoomTarget) {
 				applyZoomAtPoint(camZoomTarget, zoomAnchorX, zoomAnchorY);
+				cameraMoved = true;
 			}
 		}
 
@@ -1592,6 +1781,7 @@
 				const k = 1 - Math.exp(-dt * 7.5);
 				camX += dx * k;
 				camY += dy * k;
+				cameraMoved = true;
 				if (Math.hypot(dx, dy) < 0.8) {
 					camX = camFocusTarget.x;
 					camY = camFocusTarget.y;
@@ -1603,24 +1793,30 @@
 				const decay = Math.exp(-dt * 4.0);
 				camVx *= decay;
 				camVy *= decay;
+				cameraMoved = true;
 			} else {
 				camVx = 0;
 				camVy = 0;
 			}
 		}
 
-		if (canvasEl) {
-			const ctx = canvasEl.getContext("2d");
-			if (ctx) {
-				drawStarfield(ctx, nowSec, dt);
+		if (starCtx) {
+			// On mobile in grid overview (idle), render background starfield at 30fps to save GPU/battery
+			const shouldThrottleStars = isMobile && viewMode === "grid" && tntPhase === "idle";
+			if (!shouldThrottleStars || (starFrameSkip = (starFrameSkip + 1) & 1) === 0) {
+				drawStarfield(starCtx, nowSec, shouldThrottleStars ? dt * 2 : dt);
 			}
 		}
 
 		// Vanilla Minecraft TNT Cannon Launch (bottom-center) -> Stepped White Blink & h^4 Swell -> 16-Frame Pixel Explosion!
 		if (tntPhase === "priming") {
+			// Finish any remaining explosion sprite chunks smoothly during the 0.92s fuse
+			if (!spriteBuildDone) {
+				buildMinecraftSpriteChunk(isMobile ? 2 : 4);
+			}
 			tntElapsed += dt;
 			const t = tntElapsed;
-			const startY = stageH * 0.52 + 76;
+			const startY = fxH * 0.52 + 76;
 			const launchDur = 0.44;
 
 			// Exact vanilla Minecraft PrimedTnt stepped on/off solid white blink (5-tick cadence ~0.125s per step)
@@ -1689,20 +1885,22 @@
 				blastShakeActive = false;
 				shakeX = 0;
 				shakeY = 0;
+				if (skyLayerEl) skyLayerEl.style.transform = "";
 			} else {
 				shakeX = Math.sin(blastShakeElapsed * 74) * amp;
 				shakeY = Math.cos(blastShakeElapsed * 61 + 0.9) * amp * 0.85;
+				if (skyLayerEl) {
+					skyLayerEl.style.transform = `translate3d(${shakeX.toFixed(1)}px, ${shakeY.toFixed(1)}px, 0)`;
+				}
 			}
 		}
 
-		if (fxCanvasEl) {
-			const fxCtx = fxCanvasEl.getContext("2d");
-			if (fxCtx) {
-				if (mcParticles.length > 0) {
-					drawBlastFx(fxCtx, dt);
-				} else if (tntPhase === "idle") {
-					fxCtx.clearRect(0, 0, stageW, stageH);
-				}
+		if (fxCtx) {
+			if (mcParticles.length > 0) {
+				drawBlastFx(fxCtx, dt);
+			} else if (fxHasContent) {
+				fxCtx.clearRect(0, 0, fxW, fxH);
+				fxHasContent = false;
 			}
 		}
 
@@ -1792,9 +1990,11 @@
 				changed = true;
 			}
 
-			if (changed) {
-				driftStates = driftStates;
+			if (changed || cameraMoved) {
+				applyDriftCardTransforms();
 			}
+		} else if (cameraMoved && viewMode === "cosmos") {
+			applyDriftCardTransforms();
 		}
 
 		// Unified Seamless FLIP Pickup / Return & Velocity-Continuous Spring Auto-Leveling
@@ -2121,6 +2321,7 @@
 		backdropAlpha = 0;
 		animElapsed = 0;
 		pickupPhase = "entering";
+		resumeLoop();
 	}
 
 	function releaseCard() {
@@ -2294,6 +2495,7 @@
 			lastPinchDist = dist;
 			lastPinchMidX = m.midX;
 			lastPinchMidY = m.midY;
+			applyDriftCardTransforms();
 			return;
 		}
 
@@ -2334,6 +2536,7 @@
 		const instVy = clamp(-dy / (dt * camZoom), -2200, 2200);
 		camVx = camVx * 0.55 + instVx * 0.45;
 		camVy = camVy * 0.55 + instVy * 0.45;
+		applyDriftCardTransforms();
 	}
 
 	function handleSkyPointerUp(e: PointerEvent) {
@@ -2538,23 +2741,68 @@
 		}
 	}
 
-	function syncSize() {
-		if (!stageEl || !canvasEl) return;
-		const rect = stageEl.getBoundingClientRect();
-		stageW = Math.max(320, Math.round(rect.width));
-		stageH = Math.max(520, Math.round(rect.height));
-		const dpr = Math.min(2, window.devicePixelRatio || 1);
-		canvasEl.width = Math.round(stageW * dpr);
-		canvasEl.height = Math.round(stageH * dpr);
-		const ctx = canvasEl.getContext("2d");
-		if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		if (fxCanvasEl) {
-			fxCanvasEl.width = Math.round(stageW * dpr);
-			fxCanvasEl.height = Math.round(stageH * dpr);
-			const fxCtx = fxCanvasEl.getContext("2d");
-			if (fxCtx) fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+	function resumeLoop() {
+		if (rafId !== 0 || typeof requestAnimationFrame !== "function") return;
+		if (!isDocumentVisible || (!isStageVisible && tntPhase === "idle" && pickedIndex === null)) {
+			return;
 		}
-		initStars(stageW, stageH);
+		lastTs = 0;
+		rafId = requestAnimationFrame(tick);
+	}
+
+	function syncFxCanvasSize() {
+		if (typeof window === "undefined" || !fxCanvasEl) return;
+		const vw = Math.max(320, Math.round(document.documentElement.clientWidth || window.innerWidth));
+		const vh = Math.max(480, Math.round(window.innerHeight || document.documentElement.clientHeight));
+		const fxDpr = isMobile ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
+		const targetW = Math.round(vw * fxDpr);
+		const targetH = Math.round(vh * fxDpr);
+		fxW = vw;
+		fxH = vh;
+		if (fxCanvasEl.width !== targetW || fxCanvasEl.height !== targetH) {
+			fxCanvasEl.width = targetW;
+			fxCanvasEl.height = targetH;
+			fxCtx = fxCanvasEl.getContext("2d");
+			if (fxCtx) fxCtx.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
+		} else if (!fxCtx) {
+			fxCtx = fxCanvasEl.getContext("2d");
+			if (fxCtx) fxCtx.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
+		}
+	}
+
+	function syncSize() {
+		if (!canvasEl) return;
+		const measureEl = bgViewportEl || stageEl;
+		if (!measureEl) return;
+
+		isMobile =
+			typeof window !== "undefined" &&
+			(window.innerWidth <= 768 || window.matchMedia("(pointer: coarse)").matches);
+
+		const rect = measureEl.getBoundingClientRect();
+		const maxViewportH =
+			typeof window !== "undefined" ? Math.max(520, Math.round(window.innerHeight)) : 900;
+		const nextW = Math.max(320, Math.round(rect.width));
+		// Clamp starfield height to viewport so tall mobile grid views NEVER allocate 4000-9000px canvases!
+		const nextH = Math.min(maxViewportH, Math.max(520, Math.round(rect.height)));
+
+		const sizeChanged = nextW !== stageW || nextH !== stageH || !starCtx;
+		stageW = nextW;
+		stageH = nextH;
+
+		if (sizeChanged) {
+			const starDpr = isMobile
+				? Math.min(1.5, window.devicePixelRatio || 1)
+				: Math.min(2, window.devicePixelRatio || 1);
+			canvasEl.width = Math.round(stageW * starDpr);
+			canvasEl.height = Math.round(stageH * starDpr);
+			starCtx = canvasEl.getContext("2d");
+			if (starCtx) starCtx.setTransform(starDpr, 0, 0, starDpr, 0, 0);
+			initStars(stageW, stageH);
+		}
+
+		syncFxCanvasSize();
+
 		if (driftStates.length === 0) {
 			initDriftStates(stageW, stageH);
 		}
@@ -2567,6 +2815,9 @@
 			cardPosY = openCenterY;
 			cardScale = 1;
 		}
+		if (viewMode === "cosmos") {
+			void svelteTick().then(() => applyDriftCardTransforms());
+		}
 	}
 
 	onMount(() => {
@@ -2577,21 +2828,51 @@
 
 		syncSize();
 		const ro = new ResizeObserver(() => syncSize());
-		if (stageEl) ro.observe(stageEl);
+		// Observe only the viewport-clamped background box (not the grid-stretched section!)
+		if (bgViewportEl) {
+			ro.observe(bgViewportEl);
+		} else if (stageEl) {
+			ro.observe(stageEl);
+		}
 
+		const io =
+			typeof IntersectionObserver !== "undefined" && stageEl
+				? new IntersectionObserver(
+						(entries) => {
+							isStageVisible = entries[0]?.isIntersecting ?? true;
+							if (isStageVisible) resumeLoop();
+						},
+						{ threshold: 0.01 },
+					)
+				: null;
+		if (io && stageEl) io.observe(stageEl);
+
+		const onVisibilityChange = () => {
+			isDocumentVisible = !document.hidden;
+			if (isDocumentVisible) resumeLoop();
+		};
+		const onWindowResize = () => syncFxCanvasSize();
+
+		document.addEventListener("visibilitychange", onVisibilityChange);
+		window.addEventListener("resize", onWindowResize, { passive: true });
 		window.addEventListener("keydown", handleKeydown);
-		rafId = requestAnimationFrame(tick);
+		resumeLoop();
 
 		return () => {
 			mql.removeEventListener("change", onMql);
 			ro.disconnect();
+			io?.disconnect();
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+			window.removeEventListener("resize", onWindowResize);
 			window.removeEventListener("keydown", handleKeydown);
 			cancelAnimationFrame(rafId);
+			rafId = 0;
 		};
 	});
 
 	onDestroy(() => {
 		cancelGatherAnims();
+		cancelSpritePrebuild();
 		stopActiveFuseAudio();
 		if (tntAudioCtx) {
 			void tntAudioCtx.close();
@@ -2599,6 +2880,7 @@
 		}
 		if (typeof cancelAnimationFrame === "function") {
 			cancelAnimationFrame(rafId);
+			rafId = 0;
 		}
 	});
 </script>
@@ -2609,26 +2891,37 @@
 	bind:this={stageEl}
 	on:mousemove={handleStageMouseMove}
 	aria-label="星空友链展示区"
-	class="star-cosmos relative w-full min-h-[calc(100dvh-3.75rem)] overflow-hidden select-none flex flex-col justify-between"
+	class="star-cosmos relative w-full min-h-[calc(100dvh-3.75rem)] overflow-x-clip select-none flex flex-col justify-between"
+	class:is-mobile-cosmos={isMobile}
 >
-	<!-- Atmospheric Multi-Hue Nebula Backdrop (Parallaxes with Camera & Zoom!) -->
-	<div
-		aria-hidden="true"
-		class="star-nebula pointer-events-none absolute"
-		style="transform: translate3d({nebulaShiftX1.toFixed(1)}px, {nebulaShiftY1.toFixed(1)}px, 0) scale({nebulaScale.toFixed(3)});"
-	></div>
-	<div
-		aria-hidden="true"
-		class="star-nebula-deep pointer-events-none absolute"
-		style="transform: translate3d({nebulaShiftX2.toFixed(1)}px, {nebulaShiftY2.toFixed(1)}px, 0) scale({nebulaScale.toFixed(3)});"
-	></div>
+	<!-- Viewport-Clamped Sticky Starry Backdrop (Prevents 4000px+ Canvas Allocation in Mobile Grid Mode!) -->
+	<div class="pointer-events-none absolute inset-0 overflow-x-clip">
+		<div
+			bind:this={bgViewportEl}
+			class="sticky top-0 w-full h-[100dvh] max-h-full overflow-hidden"
+		>
+			<!-- Atmospheric Multi-Hue Nebula Backdrop (Parallaxes with Camera & Zoom!) -->
+			<div
+				aria-hidden="true"
+				class="star-nebula pointer-events-none absolute"
+				style="transform: translate3d({nebulaShiftX1.toFixed(1)}px, {nebulaShiftY1.toFixed(1)}px, 0) scale({nebulaScale.toFixed(3)});"
+			></div>
+			{#if !isMobile}
+				<div
+					aria-hidden="true"
+					class="star-nebula-deep pointer-events-none absolute"
+					style="transform: translate3d({nebulaShiftX2.toFixed(1)}px, {nebulaShiftY2.toFixed(1)}px, 0) scale({nebulaScale.toFixed(3)});"
+				></div>
+			{/if}
 
-	<!-- High-DPI Animated Twinkling Starfield Canvas -->
-	<canvas
-		bind:this={canvasEl}
-		aria-hidden="true"
-		class="pointer-events-none absolute inset-0 w-full h-full"
-	></canvas>
+			<!-- High-DPI Animated Twinkling Starfield Canvas -->
+			<canvas
+				bind:this={canvasEl}
+				aria-hidden="true"
+				class="pointer-events-none absolute inset-0 w-full h-full"
+			></canvas>
+		</div>
+	</div>
 
 	<!-- Top Floating HUD -->
 	<header class="relative z-20 tea-shell pt-5 pb-3 flex flex-wrap items-start justify-between gap-4 pointer-events-none">
@@ -2739,23 +3032,14 @@
 			on:pointermove={handleSkyPointerMove}
 			on:pointerup={handleSkyPointerUp}
 			on:pointercancel={handleSkyPointerUp}
-			style={blastShakeActive
-				? `transform: translate3d(${shakeX.toFixed(1)}px, ${shakeY.toFixed(1)}px, 0);`
-				: undefined}
 			class="star-sky-layer absolute inset-0 z-10 overflow-hidden"
 			class:is-panning={isPanningSky}
 		>
 			{#each friends as friend, idx}
 				{@const d = driftStates[idx]}
-				{@const matched = matchesTag(friend)}
 				{#if d}
-					{@const dx = wrapDelta(d.x - camX, worldW)}
-					{@const dy = wrapDelta(d.y - camY, worldH)}
-					{@const sx = stageW / 2 + dx * camZoom}
-					{@const sy = stageH / 2 + dy * camZoom}
-					{@const seamFade = Math.min(1, Math.max(0, worldW / 2 - Math.abs(dx)) / 48, Math.max(0, worldH / 2 - Math.abs(dy)) / 48)}
-					{@const cardBaseOp = matched ? (hoveredIndex === idx ? 1 : d.baseOpacity) : 0.1}
 					<button
+						bind:this={driftCardEls[idx]}
 						type="button"
 						data-drift-card={idx}
 						on:mouseenter={() => {
@@ -2772,15 +3056,11 @@
 							width: {driftBoxW}px;
 							height: {driftBoxH}px;
 							font-size: {(driftBoxW / 25).toFixed(3)}px;
-							transform: translate3d({(sx - driftBoxW / 2).toFixed(2)}px, {(sy - driftBoxH / 2).toFixed(2)}px, 0) scale({((DRIFT_BASE_SCALE * d.depth * camZoom * d.blastScaleRatio) / cardLod).toFixed(4)}) rotate({d.renderTilt.toFixed(2)}deg);
 							z-index: {d.zOrder};
-							visibility: {pickedIndex === idx ? 'hidden' : 'visible'};
-							opacity: {(cardBaseOp * seamFade).toFixed(3)};
 							--card-accent: {d.accent};
 							--card-accent-soft: {d.accentSoft};
 						"
 						class="star-drift-card star-card-surface group text-left"
-						class:pointer-events-none={!matched || pickedIndex === idx || seamFade < 0.08}
 						aria-label={`拾起 ${friend.title} 的星际名片`}
 					>
 						<div class="star-3d-grid-bg" aria-hidden="true"></div>
@@ -2806,6 +3086,7 @@
 									src={friend.imgurl}
 									alt={friend.title}
 									loading="lazy"
+									decoding="async"
 									draggable="false"
 									class="w-full h-full object-cover pointer-events-none"
 								/>
@@ -2877,6 +3158,7 @@
 										src={friend.imgurl}
 										alt={friend.title}
 										loading="lazy"
+										decoding="async"
 										draggable="false"
 										class="w-full h-full object-cover pointer-events-none"
 									/>
@@ -2945,9 +3227,9 @@
 		</div>
 	{/if}
 
-	<!-- Minecraft 3D Pixel TNT Priming Block (Thrown from Bottom-Center -> Full-Screen Blast!) -->
+	<!-- Minecraft 3D Pixel TNT Priming Block (Fixed Viewport Overlay -> Always Centered on Mobile!) -->
 	{#if tntPhase === "priming"}
-		<div class="mc-tnt-stage pointer-events-none absolute inset-0 z-[85] flex items-center justify-center">
+		<div class="mc-tnt-stage pointer-events-none fixed inset-0 z-[85] flex items-center justify-center">
 			<div
 				aria-hidden="true"
 				class="mc-tnt-shadow"
@@ -3040,18 +3322,19 @@
 		</div>
 	{/if}
 
-	<!-- Explosion Flash + Pixel Smoke / Debris Overlay Canvas -->
+	<!-- Explosion Flash + Pixel Smoke / Debris Fixed Viewport Overlay Canvas -->
 	{#if blastFlashAlpha > 0.005}
 		<div
 			aria-hidden="true"
-			class="mc-blast-flash pointer-events-none absolute inset-0 z-[84]"
+			class="mc-blast-flash pointer-events-none fixed inset-0 z-[84]"
 			style="opacity: {blastFlashAlpha.toFixed(3)};"
 		></div>
 	{/if}
 	<canvas
 		bind:this={fxCanvasEl}
 		aria-hidden="true"
-		class="pointer-events-none absolute inset-0 z-[86] w-full h-full"
+		class="pointer-events-none fixed inset-0 z-[86] w-full h-full"
+		class:hidden={tntPhase === "idle" && !fxHasContent}
 	></canvas>
 
 	<!-- ====================================================================== -->
@@ -3120,8 +3403,8 @@
 					class:is-dragging={isDragging}
 					class:is-resting-flat={isCardRestingFlat}
 				>
-					<!-- Solid Moire-Free 3D Card Slab Thickness Slices (0.5px borderless ramp) -->
-					{#each CARD_THICKNESS_SLICES as slice}
+					<!-- Solid Moire-Free 3D Card Slab Thickness Slices (0.5px borderless ramp; 5-slice on mobile) -->
+					{#each thicknessSlices as slice}
 						<div
 							aria-hidden="true"
 							class="star-3d-slice"
@@ -3575,6 +3858,7 @@
 		top: 0;
 		left: 0;
 		transform-origin: center center;
+		contain: layout style paint;
 		cursor: pointer;
 		transition:
 			border-color 0.2s ease,
@@ -3603,6 +3887,7 @@
 		width: 100%;
 		height: 100%;
 		font-size: 4cqi;
+		contain: layout style paint;
 		transition:
 			border-color 0.2s ease,
 			box-shadow 0.2s ease;
@@ -4022,5 +4307,47 @@
 
 	.mc-blast-flash {
 		background: rgba(255, 255, 255, 0.92);
+	}
+
+	/* ========================================================================= */
+	/* Mobile GPU & Compositor Optimizations                                     */
+	/* ========================================================================= */
+	.is-mobile-cosmos .star-nebula {
+		inset: -15%;
+		will-change: auto;
+	}
+
+	.is-mobile-cosmos .star-hud-pill,
+	.is-mobile-cosmos .star-hud-btn,
+	.is-mobile-cosmos .star-zoom-dock {
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+		background: rgba(18, 19, 30, 0.84);
+	}
+
+	.is-mobile-cosmos .star-hud-pill.is-active {
+		background: #ee7c37;
+	}
+
+	.is-mobile-cosmos .star-hud-btn-accent {
+		background: rgba(238, 124, 55, 0.28);
+	}
+
+	.is-mobile-cosmos .star-card-surface {
+		box-shadow:
+			0 0.65em 1.4em -0.45em rgba(0, 0, 0, 0.72),
+			inset 0 1px 0 rgba(255, 255, 255, 0.18);
+	}
+
+	.is-mobile-cosmos .star-3d-grid-bg {
+		mask-image: none;
+		-webkit-mask-image: none;
+		opacity: 0.1;
+	}
+
+	.is-mobile-cosmos .star-backdrop-veil {
+		background-color: rgba(5, 6, 11, 0.82);
+		backdrop-filter: blur(4px);
+		-webkit-backdrop-filter: blur(4px);
 	}
 </style>
