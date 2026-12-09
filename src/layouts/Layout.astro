@@ -9,7 +9,13 @@ import FancyboxManager from "@components/features/FancyboxManager.astro";
 import FontManager from "@components/features/FontManager.astro";
 import MusicManager from "@components/features/MusicManager.astro";
 import RedesignIntro from "@components/features/RedesignIntro.astro";
-import { expressiveCodeConfig, profileConfig, siteConfig } from "@/config";
+import VerticalLyrics from "@components/features/VerticalLyrics.svelte";
+import {
+	expressiveCodeConfig,
+	musicPlayerConfig,
+	profileConfig,
+	siteConfig,
+} from "@/config";
 import { defaultFavicons } from "@/constants/icon";
 import type { Favicon } from "@/types/config";
 import { url } from "@/utils/url-utils";
@@ -256,6 +262,14 @@ const preconnectOrigins = [
 		<div transition:persist="music-manager-host">
 			<MusicManager />
 		</div>
+
+		{
+			musicPlayerConfig.showLyrics !== false && (
+				<div transition:persist="tea-vertical-lyrics">
+					<VerticalLyrics client:idle />
+				</div>
+			)
+		}
 
 		<slot />
 
