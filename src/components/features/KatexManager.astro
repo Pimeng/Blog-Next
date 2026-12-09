@@ -5,19 +5,11 @@
 
 <script>
 	import katexCssUrl from "katex/dist/katex.min.css?url";
-
-	let katexCssLoaded = false;
+	import { ensurePersistentStylesheet } from "@/utils/dynamic-stylesheet";
 
 	function loadKatexCssIfNeeded() {
-		if (katexCssLoaded) return;
 		if (!document.querySelector(".katex")) return;
-		katexCssLoaded = true;
-		if (!document.querySelector(`link[rel="stylesheet"][href="${katexCssUrl}"]`)) {
-			const link = document.createElement("link");
-			link.rel = "stylesheet";
-			link.href = katexCssUrl;
-			document.head.appendChild(link);
-		}
+		void ensurePersistentStylesheet(katexCssUrl);
 	}
 
 	loadKatexCssIfNeeded();

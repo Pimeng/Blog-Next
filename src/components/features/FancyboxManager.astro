@@ -6,6 +6,7 @@
 <script>
 	import fancyboxCssUrl from "@fancyapps/ui/dist/fancybox/fancybox.css?url";
 	import fancyboxCustomCssUrl from "@/styles/fancybox-custom.css?url";
+	import { ensurePersistentStylesheet } from "@/utils/dynamic-stylesheet";
 
 	let fancyboxPromise: Promise<any> | null = null;
 	let fancyboxInstance: any = null;
@@ -32,32 +33,19 @@
 		caption: false,
 	};
 
-	function ensureStylesheet(href: string): Promise<void> {
-		if (document.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
-			return Promise.resolve();
-		}
-		return new Promise((resolve) => {
-			const link = document.createElement("link");
-			link.rel = "stylesheet";
-			link.href = href;
-			link.onload = () => resolve();
-			link.onerror = () => resolve();
-			document.head.appendChild(link);
-		});
-	}
-
-	function loadFancybox() {
+	async function loadFancybox() {
 		if (!fancyboxPromise) {
-			fancyboxPromise = Promise.all([
-				import("@fancyapps/ui"),
-				ensureStylesheet(fancyboxCssUrl),
-				ensureStylesheet(fancyboxCustomCssUrl),
-			]).then(([mod]) => {
+			fancyboxPromise = import("@fancyapps/ui").then((mod) => {
 				fancyboxInstance = mod.Fancybox;
 				return fancyboxInstance;
 			});
 		}
-		return fancyboxPromise;
+		const [Fancybox] = await Promise.all([
+			fancyboxPromise,
+			ensurePersistentStylesheet(fancyboxCssUrl),
+			ensurePersistentStylesheet(fancyboxCustomCssUrl),
+		]);
+		return Fancybox;
 	}
 
 	function bindFancybox(Fancybox: any) {
