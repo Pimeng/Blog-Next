@@ -1,6 +1,9 @@
 ---
-// 只加载基础的等宽字体，减少加载时间
+// 只在包含 Markdown 内容的页面按需加载等宽字体、Markdown 排版、代码块和 Callout 样式
 import "@fontsource-variable/jetbrains-mono";
+import "@/styles/markdown.css";
+import "@/styles/expressive-code.css";
+import "@rehype-callouts-theme";
 
 interface Props {
 	class: string;

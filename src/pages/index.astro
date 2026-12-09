@@ -65,7 +65,7 @@ const INITIAL_BATCH = 6;
 			</section>
 
 			<div class="xl:hidden">
-				<ScheduleStatus client:idle />
+				<ScheduleStatus client:media="(max-width: 1279px)" />
 			</div>
 		</div>
 
@@ -259,6 +259,7 @@ const INITIAL_BATCH = 6;
 			const matching = getMatchingCards();
 			const matchSet = new Set(matching);
 			let shown = 0;
+			const newlyRevealed: HTMLElement[] = [];
 
 			cards.forEach((card) => {
 				if (!matchSet.has(card)) {
@@ -271,14 +272,19 @@ const INITIAL_BATCH = 6;
 					if (wasHidden) {
 						card.style.setProperty("--stagger", String(shown % BATCH_SIZE));
 						card.classList.remove("tea-card-enter");
-						void card.offsetWidth;
-						card.classList.add("tea-card-enter");
+						newlyRevealed.push(card);
 					}
 					shown += 1;
 				} else {
 					card.classList.add("hidden");
 				}
 			});
+
+			if (newlyRevealed.length > 0) {
+				requestAnimationFrame(() => {
+					newlyRevealed.forEach((card) => card.classList.add("tea-card-enter"));
+				});
+			}
 
 			if (matching.length === 0) {
 				statusEl!.textContent = "该分类下暂无文章";

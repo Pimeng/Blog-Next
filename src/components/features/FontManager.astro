@@ -50,12 +50,18 @@ const fontFamilyList = [
 	stylesheetFonts.map((font) => {
 		const isExternal = /^(https?:)?\/\//.test(font.src);
 		const href = isExternal ? font.src : url(font.src);
-		// Local tiny font stylesheets load immediately; external CDN stylesheets load asynchronously (non-blocking)
-		if (!isExternal) {
-			return <link rel="stylesheet" href={href} />;
-		}
+		const isGoogleSans = font.id === "google-sans";
 		return (
 			<>
+				{isGoogleSans && (
+					<link
+						rel="preload"
+						as="font"
+						type="font/woff2"
+						href={url("/assets/fonts/GoogleSans/google-sans-latin-normal.woff2")}
+						crossorigin
+					/>
+				)}
 				<link
 					rel="stylesheet"
 					href={href}

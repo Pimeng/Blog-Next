@@ -41,8 +41,14 @@ export default defineConfig({
 	base: "/",
 	trailingSlash: "always",
 
+	compressHTML: true,
+
+	build: {
+		inlineStylesheets: "auto",
+	},
+
 	prefetch: {
-		prefetchAll: false,
+		prefetchAll: true,
 		defaultStrategy: "hover",
 	},
 

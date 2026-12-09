@@ -81,7 +81,7 @@ const quickLinks = [
 		) : (
 			<>
 				{!isSchedulePage ? (
-					<ScheduleStatus client:idle />
+					<ScheduleStatus client:media="(min-width: 1280px)" />
 				) : (
 					<a
 						href={url("/schedule_converter/")}

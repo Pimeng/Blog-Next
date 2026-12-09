@@ -134,10 +134,21 @@ const isPostPage = setOGTypeArticle || currentPath.startsWith("/posts/");
 				btn.addEventListener("click", () => {
 					window.scrollTo({ top: 0, behavior: "smooth" });
 				});
-				window.addEventListener("scroll", syncVisibility, { passive: true });
+				let rafId = 0;
+				window.addEventListener(
+					"scroll",
+					() => {
+						if (rafId) return;
+						rafId = requestAnimationFrame(() => {
+							rafId = 0;
+							syncVisibility();
+						});
+					},
+					{ passive: true },
+				);
 			}
 
-			syncVisibility();
+			requestAnimationFrame(syncVisibility);
 		}
 
 		initBackToTop();

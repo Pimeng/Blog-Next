@@ -56,385 +56,389 @@ const managerConfigStr = JSON.stringify({
 });
 ---
 
-<script is:inline data-swup-ignore-script define:vars={{ managerConfigStr }}>
-(function () {
-    // Singleton guard – only create once
-    if (window.__fireflyMusic) return;
+<div id="tea-music-config" data-config={managerConfigStr} hidden></div>
 
-    var config = JSON.parse(managerConfigStr);
+<script>
+	interface Track {
+		name: string;
+		artist: string;
+		url: string;
+		pic?: string;
+		lrc?: string;
+	}
 
-    // ── Helpers ──────────────────────────────────────────────
-    function formatTime(seconds) {
-        if (!seconds || isNaN(seconds)) return '0:00';
-        var min = Math.floor(seconds / 60);
-        var sec = Math.floor(seconds % 60);
-        return min + ':' + (sec < 10 ? '0' : '') + sec;
-    }
+	interface LyricLine {
+		time: number;
+		text: string;
+	}
 
-    function parseLRC(lrc) {
-        if (!lrc) return [];
-        var lines = lrc.split('\n');
-        var result = [];
-        var timeReg = /\[(\d{2}):(\d{2})\.(\d{2,3})\]/g;
-        lines.forEach(function (line) {
-            var matches = Array.from(line.matchAll(timeReg));
-            if (matches.length > 0) {
-                var text = line.replace(timeReg, '').trim();
-                if (text) {
-                    matches.forEach(function (match) {
-                        var m = parseInt(match[1]);
-                        var s = parseInt(match[2]);
-                        var ms = parseInt(match[3]);
-                        var time = m * 60 + s + ms / (match[3].length === 3 ? 1000 : 100);
-                        result.push({ time: time, text: text });
-                    });
-                }
-            }
-        });
-        return result.sort(function (a, b) { return a.time - b.time; });
-    }
+	function initMusicManager() {
+		if ((window as any).__fireflyMusic) return;
 
-    // ── Audio element (persistent, attached to body) ────────
-    var audio = document.createElement('audio');
-    audio.crossOrigin = 'anonymous';
-    audio.style.display = 'none';
-    document.body.appendChild(audio);
+		const configEl = document.getElementById("tea-music-config");
+		if (!configEl?.dataset.config) return;
 
-    // ── State ────────────────────────────────────────────────
-    var state = {
-        playlist: [],
-        currentIndex: 0,
-        isPlaying: false,
-        playMode: 0, // 0: list, 1: one, 2: random
-        volume: localStorage.getItem('music-player-volume') !== null
-            ? parseFloat(localStorage.getItem('music-player-volume'))
-            : (config.volume || 0.7),
-        isMuted: false,
-        lyrics: [],
-        currentLrcIndex: -1,
-        initialized: false,
-        initializing: false,
-        error: null
-    };
+		let config: any;
+		try {
+			config = JSON.parse(configEl.dataset.config);
+		} catch {
+			return;
+		}
 
-    // Map config playMode string to number
-    if (config.playMode === 'random') state.playMode = 2;
-    else if (config.playMode === 'one') state.playMode = 1;
-    else state.playMode = 0;
+		function formatTime(seconds: number) {
+			if (!seconds || Number.isNaN(seconds)) return "0:00";
+			const min = Math.floor(seconds / 60);
+			const sec = Math.floor(seconds % 60);
+			return `${min}:${sec < 10 ? "0" : ""}${sec}`;
+		}
 
-    // ── Event helpers ────────────────────────────────────────
-    function emit(name, detail) {
-        window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
-    }
+		function parseLRC(lrc: string): LyricLine[] {
+			if (!lrc) return [];
+			const lines = lrc.split("\n");
+			const result: LyricLine[] = [];
+			const timeReg = /\[(\d{2}):(\d{2})\.(\d{2,3})\]/g;
+			for (const line of lines) {
+				const matches = Array.from(line.matchAll(timeReg));
+				if (matches.length > 0) {
+					const text = line.replace(timeReg, "").trim();
+					if (text) {
+						for (const match of matches) {
+							const m = Number.parseInt(match[1], 10);
+							const s = Number.parseInt(match[2], 10);
+							const ms = Number.parseInt(match[3], 10);
+							const time =
+								m * 60 + s + ms / (match[3].length === 3 ? 1000 : 100);
+							result.push({ time, text });
+						}
+					}
+				}
+			}
+			return result.sort((a, b) => a.time - b.time);
+		}
 
-    // ── Meting fetch ─────────────────────────────────────────
-    async function fetchMetingData() {
-        if (!config.meting) return;
-        var m = config.meting;
-        var apis = [m.api].concat(m.fallbackApis || []);
+		const audio = document.createElement("audio");
+		audio.crossOrigin = "anonymous";
+		audio.preload = "none";
+		audio.style.display = "none";
+		document.body.appendChild(audio);
 
-        for (var i = 0; i < apis.length; i++) {
-            var baseApi = apis[i];
-            if (!baseApi) continue;
-            try {
-                var fetchUrl = baseApi
-                    .replace(':server', m.server)
-                    .replace(':type', m.type)
-                    .replace(':id', m.id)
-                    .replace(':r', Math.random());
-                if (m.auth) fetchUrl += '&auth=' + m.auth;
+		const savedVol = localStorage.getItem("music-player-volume");
+		const state = {
+			playlist: [] as Track[],
+			currentIndex: 0,
+			isPlaying: false,
+			playMode: config.playMode === "random" ? 2 : config.playMode === "one" ? 1 : 0,
+			volume: savedVol !== null ? Number.parseFloat(savedVol) : (config.volume || 0.7),
+			isMuted: false,
+			lyrics: [] as LyricLine[],
+			currentLrcIndex: -1,
+			initialized: false,
+			initializing: false,
+			error: null as string | null,
+		};
 
-                var res = await fetch(fetchUrl);
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                var data = await res.json();
+		function emit(name: string, detail?: Record<string, unknown>) {
+			window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
+		}
 
-                if (Array.isArray(data) && data.length > 0) {
-                    state.playlist = data.map(function (item) {
-                        return {
-                            name: item.title || item.name || 'Unknown',
-                            artist: item.author || item.artist || 'Unknown',
-                            url: item.url,
-                            pic: item.pic || item.cover || '',
-                            lrc: item.lrc
-                        };
-                    });
-                    return;
-                }
-            } catch (e) {
-                console.warn('Meting API failed for ' + baseApi, e);
-            }
-        }
-        throw new Error('All Meting APIs failed');
-    }
+		async function fetchMetingData() {
+			if (!config.meting) return;
+			const m = config.meting;
+			const apis: string[] = [m.api].concat(m.fallbackApis || []);
 
-    // ── Lyrics ───────────────────────────────────────────────
-    function loadLyrics(track) {
-        state.lyrics = [];
-        state.currentLrcIndex = -1;
+			for (const baseApi of apis) {
+				if (!baseApi) continue;
+				try {
+					let fetchUrl = baseApi
+						.replace(":server", m.server)
+						.replace(":type", m.type)
+						.replace(":id", m.id)
+						.replace(":r", String(Math.random()));
+					if (m.auth) fetchUrl += `&auth=${m.auth}`;
 
-        if (!track.lrc) {
-            emit('fm:lyrics', { lyrics: [], status: 'none' });
-            return;
-        }
+					const res = await fetch(fetchUrl);
+					if (!res.ok) throw new Error(`HTTP ${res.status}`);
+					const data = await res.json();
 
-        var isLrcUrl = /^(https?:)?\/\//.test(track.lrc)
-            || track.lrc.startsWith('/')
-            || /\.(lrc|txt)(\?|#|$)/i.test(track.lrc);
+					if (Array.isArray(data) && data.length > 0) {
+						state.playlist = data.map((item: any) => ({
+							name: item.title || item.name || "Unknown",
+							artist: item.author || item.artist || "Unknown",
+							url: item.url,
+							pic: item.pic || item.cover || "",
+							lrc: item.lrc,
+						}));
+						return;
+					}
+				} catch (e) {
+					console.warn(`Meting API failed for ${baseApi}`, e);
+				}
+			}
+			throw new Error("All Meting APIs failed");
+		}
 
-        if (isLrcUrl) {
-            emit('fm:lyrics', { lyrics: [], status: 'loading' });
-            fetch(track.lrc)
-                .then(function (r) { return r.text(); })
-                .then(function (text) {
-                    state.lyrics = parseLRC(text);
-                    emit('fm:lyrics', { lyrics: state.lyrics, status: 'loaded' });
-                })
-                .catch(function () {
-                    state.lyrics = [];
-                    emit('fm:lyrics', { lyrics: [], status: 'failed' });
-                });
-        } else {
-            state.lyrics = parseLRC(track.lrc);
-            emit('fm:lyrics', { lyrics: state.lyrics, status: state.lyrics.length > 0 ? 'loaded' : 'none' });
-        }
-    }
+		function loadLyrics(track: Track) {
+			state.lyrics = [];
+			state.currentLrcIndex = -1;
 
-    // ── Track loading ────────────────────────────────────────
-    function loadTrack(index, autoPlay) {
-        if (index < 0 || index >= state.playlist.length) return;
-        state.currentIndex = index;
-        var track = state.playlist[index];
+			if (!track.lrc) {
+				emit("fm:lyrics", { lyrics: [], status: "none" });
+				return;
+			}
 
-        audio.src = track.url;
+			const isLrcUrl =
+				/^(https?:)?\/\//.test(track.lrc) ||
+				track.lrc.startsWith("/") ||
+				/\.(lrc|txt)(\?|#|$)/i.test(track.lrc);
 
-        loadLyrics(track);
+			if (isLrcUrl) {
+				emit("fm:lyrics", { lyrics: [], status: "loading" });
+				fetch(track.lrc)
+					.then((r) => r.text())
+					.then((text) => {
+						state.lyrics = parseLRC(text);
+						emit("fm:lyrics", { lyrics: state.lyrics, status: "loaded" });
+					})
+					.catch(() => {
+						state.lyrics = [];
+						emit("fm:lyrics", { lyrics: [], status: "failed" });
+					});
+			} else {
+				state.lyrics = parseLRC(track.lrc);
+				emit("fm:lyrics", {
+					lyrics: state.lyrics,
+					status: state.lyrics.length > 0 ? "loaded" : "none",
+				});
+			}
+		}
 
-        emit('fm:track', { index: index, track: track, autoPlay: !!autoPlay });
+		function loadTrack(index: number, autoPlay: boolean) {
+			if (index < 0 || index >= state.playlist.length) return;
+			state.currentIndex = index;
+			const track = state.playlist[index];
 
-        if (autoPlay) {
-            audio.play().then(function () {
-                state.isPlaying = true;
-                emit('fm:play-state', { isPlaying: true });
-            }).catch(function (e) {
-                console.warn('Autoplay blocked:', e);
-            });
-        } else {
-            state.isPlaying = false;
-            emit('fm:play-state', { isPlaying: false });
-        }
-    }
+			audio.src = track.url;
+			loadLyrics(track);
+			emit("fm:track", { index, track, autoPlay: !!autoPlay });
 
-    // ── Playback controls ────────────────────────────────────
-    function togglePlay() {
-        if (audio.paused) {
-            audio.play().then(function () {
-                state.isPlaying = true;
-                emit('fm:play-state', { isPlaying: true });
-            });
-        } else {
-            audio.pause();
-            state.isPlaying = false;
-            emit('fm:play-state', { isPlaying: false });
-        }
-    }
+			if (autoPlay) {
+				audio
+					.play()
+					.then(() => {
+						state.isPlaying = true;
+						emit("fm:play-state", { isPlaying: true });
+					})
+					.catch((e) => {
+						console.warn("Autoplay blocked:", e);
+					});
+			} else {
+				state.isPlaying = false;
+				emit("fm:play-state", { isPlaying: false });
+			}
+		}
 
-    function playNext(auto) {
-        if (state.playMode === 1 && auto) {
-            audio.currentTime = 0;
-            audio.play();
-            return;
-        }
-        var nextIndex;
-        if (state.playMode === 2) {
-            nextIndex = Math.floor(Math.random() * state.playlist.length);
-        } else {
-            nextIndex = (state.currentIndex + 1) % state.playlist.length;
-        }
-        loadTrack(nextIndex, true);
-    }
+		function togglePlay() {
+			if (audio.paused) {
+				audio.play().then(() => {
+					state.isPlaying = true;
+					emit("fm:play-state", { isPlaying: true });
+				});
+			} else {
+				audio.pause();
+				state.isPlaying = false;
+				emit("fm:play-state", { isPlaying: false });
+			}
+		}
 
-    function playPrev() {
-        var prevIndex;
-        if (state.playMode === 2) {
-            prevIndex = Math.floor(Math.random() * state.playlist.length);
-        } else {
-            prevIndex = (state.currentIndex - 1 + state.playlist.length) % state.playlist.length;
-        }
-        loadTrack(prevIndex, true);
-    }
+		function playNext(auto?: boolean) {
+			if (state.playMode === 1 && auto) {
+				audio.currentTime = 0;
+				audio.play();
+				return;
+			}
+			const nextIndex =
+				state.playMode === 2
+					? Math.floor(Math.random() * state.playlist.length)
+					: (state.currentIndex + 1) % state.playlist.length;
+			loadTrack(nextIndex, true);
+		}
 
-    function setPlayMode(mode) {
-        state.playMode = mode;
-        emit('fm:mode', { playMode: mode });
-    }
+		function playPrev() {
+			const prevIndex =
+				state.playMode === 2
+					? Math.floor(Math.random() * state.playlist.length)
+					: (state.currentIndex - 1 + state.playlist.length) %
+						state.playlist.length;
+			loadTrack(prevIndex, true);
+		}
 
-    function cyclePlayMode() {
-        setPlayMode((state.playMode + 1) % 3);
-    }
+		function setPlayMode(mode: number) {
+			state.playMode = mode;
+			emit("fm:mode", { playMode: mode });
+		}
 
-    function setVolume(val) {
-        val = Math.max(0, Math.min(1, val));
-        state.volume = val;
-        state.isMuted = false;
-        audio.volume = val;
-        audio.muted = false;
-        localStorage.setItem('music-player-volume', val.toString());
-        emit('fm:volume', { volume: val, isMuted: false });
-    }
+		function cyclePlayMode() {
+			setPlayMode((state.playMode + 1) % 3);
+		}
 
-    function toggleMute() {
-        state.isMuted = !state.isMuted;
-        audio.muted = state.isMuted;
-        emit('fm:volume', { volume: state.volume, isMuted: state.isMuted });
-    }
+		function setVolume(val: number) {
+			const clamped = Math.max(0, Math.min(1, val));
+			state.volume = clamped;
+			state.isMuted = false;
+			audio.volume = clamped;
+			audio.muted = false;
+			localStorage.setItem("music-player-volume", clamped.toString());
+			emit("fm:volume", { volume: clamped, isMuted: false });
+		}
 
-    function seek(percent) {
-        if (!audio.duration) return;
-        audio.currentTime = Math.max(0, Math.min(1, percent)) * audio.duration;
-    }
+		function toggleMute() {
+			state.isMuted = !state.isMuted;
+			audio.muted = state.isMuted;
+			emit("fm:volume", { volume: state.volume, isMuted: state.isMuted });
+		}
 
-    function seekToTime(time) {
-        if (!audio.duration) return;
-        audio.currentTime = Math.max(0, Math.min(time, audio.duration));
-    }
+		function seek(percent: number) {
+			if (!audio.duration) return;
+			audio.currentTime = Math.max(0, Math.min(1, percent)) * audio.duration;
+		}
 
-    function playTrackByIndex(index) {
-        if (index === state.currentIndex && !audio.paused) {
-            togglePlay();
-        } else {
-            loadTrack(index, true);
-        }
-    }
+		function seekToTime(time: number) {
+			if (!audio.duration) return;
+			audio.currentTime = Math.max(0, Math.min(time, audio.duration));
+		}
 
-    // ── Audio events → broadcast ─────────────────────────────
-    audio.addEventListener('timeupdate', function () {
-        if (isNaN(audio.duration)) return;
-        var ct = audio.currentTime;
-        var dur = audio.duration;
-        var pct = (ct / dur) * 100;
+		function playTrackByIndex(index: number) {
+			if (index === state.currentIndex && !audio.paused) {
+				togglePlay();
+			} else {
+				loadTrack(index, true);
+			}
+		}
 
-        emit('fm:time', {
-            currentTime: ct,
-            duration: dur,
-            progress: pct,
-            currentTimeStr: formatTime(ct),
-            durationStr: formatTime(dur)
-        });
+		audio.addEventListener("timeupdate", () => {
+			if (Number.isNaN(audio.duration)) return;
+			const ct = audio.currentTime;
+			const dur = audio.duration;
+			const pct = (ct / dur) * 100;
 
-        // Lyrics sync
-        if (state.lyrics.length > 0) {
-            var idx = -1;
-            for (var i = 0; i < state.lyrics.length; i++) {
-                if (ct >= state.lyrics[i].time) idx = i;
-                else break;
-            }
-            if (idx !== state.currentLrcIndex) {
-                state.currentLrcIndex = idx;
-                emit('fm:lrc-index', { index: idx });
-            }
-        }
-    });
+			emit("fm:time", {
+				currentTime: ct,
+				duration: dur,
+				progress: pct,
+				currentTimeStr: formatTime(ct),
+				durationStr: formatTime(dur),
+			});
 
-    audio.addEventListener('ended', function () {
-        playNext(true);
-    });
+			if (state.lyrics.length > 0) {
+				let idx = -1;
+				for (let i = 0; i < state.lyrics.length; i++) {
+					if (ct >= state.lyrics[i].time) idx = i;
+					else break;
+				}
+				if (idx !== state.currentLrcIndex) {
+					state.currentLrcIndex = idx;
+					emit("fm:lrc-index", { index: idx });
+				}
+			}
+		});
 
-    audio.addEventListener('error', function () {
-        state.error = 'Audio playback error';
-        emit('fm:error', { message: state.error });
-    });
+		audio.addEventListener("ended", () => playNext(true));
 
-    // ── Init (idempotent) ────────────────────────────────────
-    async function init() {
-        if (state.initialized || state.initializing) return;
-        state.initializing = true;
+		audio.addEventListener("error", () => {
+			state.error = "Audio playback error";
+			emit("fm:error", { message: state.error });
+		});
 
-        try {
-            if (config.mode === 'meting' && config.meting) {
-                await fetchMetingData();
-            } else if (config.mode === 'local') {
-                state.playlist = config.localPlaylist || [];
-            }
+		async function init() {
+			if (state.initialized || state.initializing) return;
+			state.initializing = true;
 
-            if (state.playlist.length > 0) {
-                // Apply volume
-                audio.volume = state.volume;
+			try {
+				if (config.mode === "meting" && config.meting) {
+					await fetchMetingData();
+				} else if (config.mode === "local") {
+					state.playlist = config.localPlaylist || [];
+				}
 
-                var startIndex = 0;
-                if (state.playMode === 2) {
-                    startIndex = Math.floor(Math.random() * state.playlist.length);
-                }
+				if (state.playlist.length > 0) {
+					audio.volume = state.volume;
+					const startIndex =
+						state.playMode === 2
+							? Math.floor(Math.random() * state.playlist.length)
+							: 0;
+					state.initialized = true;
 
-                state.initialized = true;
+					emit("fm:init", {
+						playlist: state.playlist,
+						playMode: state.playMode,
+						volume: state.volume,
+						isMuted: state.isMuted,
+					});
 
-                emit('fm:init', {
-                    playlist: state.playlist,
-                    playMode: state.playMode,
-                    volume: state.volume,
-                    isMuted: state.isMuted
-                });
+					loadTrack(startIndex, false);
+				} else {
+					state.initialized = true;
+					emit("fm:init", {
+						playlist: [],
+						playMode: state.playMode,
+						volume: state.volume,
+						isMuted: state.isMuted,
+					});
+					emit("fm:error", { message: config.i18n.noSongs });
+				}
+			} catch (e) {
+				console.error("Music Manager init error:", e);
+				state.initialized = true;
+				emit("fm:init", {
+					playlist: [],
+					playMode: state.playMode,
+					volume: state.volume,
+					isMuted: state.isMuted,
+				});
+				emit("fm:error", { message: config.i18n.error });
+			} finally {
+				state.initializing = false;
+			}
+		}
 
-                loadTrack(startIndex, false);
-            } else {
-                state.initialized = true;
-                emit('fm:init', {
-                    playlist: [],
-                    playMode: state.playMode,
-                    volume: state.volume,
-                    isMuted: state.isMuted
-                });
-                emit('fm:error', { message: config.i18n.noSongs });
-            }
-        } catch (e) {
-            console.error('Music Manager init error:', e);
-            state.initialized = true;
-            emit('fm:init', {
-                playlist: [],
-                playMode: state.playMode,
-                volume: state.volume,
-                isMuted: state.isMuted
-            });
-            emit('fm:error', { message: config.i18n.error });
-        } finally {
-            state.initializing = false;
-        }
-    }
+		(window as any).__fireflyMusic = {
+			init,
+			getState() {
+				const track = state.playlist[state.currentIndex] || null;
+				return {
+					playlist: state.playlist,
+					currentIndex: state.currentIndex,
+					track,
+					isPlaying: state.isPlaying,
+					playMode: state.playMode,
+					volume: state.volume,
+					isMuted: state.isMuted,
+					currentTime: audio.currentTime,
+					duration: audio.duration || 0,
+					progress: audio.duration
+						? (audio.currentTime / audio.duration) * 100
+						: 0,
+					currentTimeStr: formatTime(audio.currentTime),
+					durationStr: formatTime(audio.duration),
+					lyrics: state.lyrics,
+					currentLrcIndex: state.currentLrcIndex,
+					initialized: state.initialized,
+					error: state.error,
+					config,
+				};
+			},
+			togglePlay,
+			playNext: () => playNext(false),
+			playPrev,
+			cyclePlayMode,
+			setVolume,
+			toggleMute,
+			seek,
+			seekToTime,
+			playTrackByIndex,
+			loadTrack,
+		};
+	}
 
-    // ── Public API ───────────────────────────────────────────
-    window.__fireflyMusic = {
-        init: init,
-        getState: function () {
-            var track = state.playlist[state.currentIndex] || null;
-            return {
-                playlist: state.playlist,
-                currentIndex: state.currentIndex,
-                track: track,
-                isPlaying: state.isPlaying,
-                playMode: state.playMode,
-                volume: state.volume,
-                isMuted: state.isMuted,
-                currentTime: audio.currentTime,
-                duration: audio.duration || 0,
-                progress: audio.duration ? (audio.currentTime / audio.duration) * 100 : 0,
-                currentTimeStr: formatTime(audio.currentTime),
-                durationStr: formatTime(audio.duration),
-                lyrics: state.lyrics,
-                currentLrcIndex: state.currentLrcIndex,
-                initialized: state.initialized,
-                error: state.error,
-                config: config
-            };
-        },
-        togglePlay: togglePlay,
-        playNext: function () { playNext(false); },
-        playPrev: playPrev,
-        cyclePlayMode: cyclePlayMode,
-        setVolume: setVolume,
-        toggleMute: toggleMute,
-        seek: seek,
-        seekToTime: seekToTime,
-        playTrackByIndex: playTrackByIndex,
-        loadTrack: loadTrack
-    };
-})();
+	initMusicManager();
 </script>

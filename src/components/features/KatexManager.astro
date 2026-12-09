@@ -1,4 +1,28 @@
 ---
-// KaTeX CSS - 直接在文章页加载
-import "katex/dist/katex.min.css";
+// Only inject KaTeX CSS when the page actually contains rendered .katex math elements.
+// Using ?url prevents Astro from hoisting katex.min.css into <head> on non-math posts.
 ---
+
+<script>
+	import katexCssUrl from "katex/dist/katex.min.css?url";
+
+	let katexCssLoaded = false;
+
+	function loadKatexCssIfNeeded() {
+		if (katexCssLoaded) return;
+		if (!document.querySelector(".katex")) return;
+		katexCssLoaded = true;
+		if (!document.querySelector(`link[rel="stylesheet"][href="${katexCssUrl}"]`)) {
+			const link = document.createElement("link");
+			link.rel = "stylesheet";
+			link.href = katexCssUrl;
+			document.head.appendChild(link);
+		}
+	}
+
+	loadKatexCssIfNeeded();
+	document.addEventListener("astro:page-load", loadKatexCssIfNeeded);
+	document.addEventListener("password:decrypted", () => {
+		setTimeout(loadKatexCssIfNeeded, 100);
+	});
+</script>

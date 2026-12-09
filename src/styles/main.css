@@ -1,6 +1,4 @@
 @import "tailwindcss";
-@import "./markdown.css";
-@import "./expressive-code.css";
 
 @plugin "@tailwindcss/typography";
 

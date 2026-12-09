@@ -1,64 +1,147 @@
 ---
-import "@fancyapps/ui/dist/fancybox/fancybox.css";
-import "@/styles/fancybox-custom.css";
+// Zero upfront CSS/JS cost: Fancybox JS & CSS are loaded dynamically only when a user clicks a zoomable image.
+// Using ?url prevents Astro from hoisting Fancybox CSS into <head> as a render-blocking stylesheet.
 ---
 
 <script>
-	let Fancybox: any;
+	import fancyboxCssUrl from "@fancyapps/ui/dist/fancybox/fancybox.css?url";
+	import fancyboxCustomCssUrl from "@/styles/fancybox-custom.css?url";
 
-	async function setup() {
-		const selectors = [
-			".custom-md img, #post-cover img",
-			"[data-fancybox]",
-		];
+	let fancyboxPromise: Promise<any> | null = null;
+	let fancyboxInstance: any = null;
+	let isBound = false;
 
-		const hasElements = selectors.some((selector) =>
-			document.querySelector(selector),
-		);
-		if (!hasElements) return;
+	const POST_IMG_SELECTOR = ".custom-md img, #post-cover img";
+	const FANCYBOX_SELECTOR = "[data-fancybox]";
 
-		if (!Fancybox) {
-			const mod = await import("@fancyapps/ui");
-			Fancybox = mod.Fancybox;
+	const commonOptions = {
+		Thumbs: {
+			autoStart: false,
+		},
+		Toolbar: {
+			display: {
+				left: ["infobar"],
+				middle: ["zoomIn", "zoomOut", "toggle1to1"],
+				right: ["close"],
+			},
+		},
+		animated: true,
+		dragToClose: true,
+		fitToView: true,
+		infinite: true,
+		caption: false,
+	};
+
+	function ensureStylesheet(href: string): Promise<void> {
+		if (document.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
+			return Promise.resolve();
 		}
+		return new Promise((resolve) => {
+			const link = document.createElement("link");
+			link.rel = "stylesheet";
+			link.href = href;
+			link.onload = () => resolve();
+			link.onerror = () => resolve();
+			document.head.appendChild(link);
+		});
+	}
 
-		const commonOptions = {
-			Thumbs: {
-				autoStart: false,
-			},
-			Toolbar: {
-				display: {
-					left: ["infobar"],
-					middle: ["zoomIn", "zoomOut", "toggle1to1"],
-					right: ["close"],
-				},
-			},
-			animated: true,
-			dragToClose: true,
-			fitToView: true,
-			infinite: true,
-			caption: false,
-		};
+	function loadFancybox() {
+		if (!fancyboxPromise) {
+			fancyboxPromise = Promise.all([
+				import("@fancyapps/ui"),
+				ensureStylesheet(fancyboxCssUrl),
+				ensureStylesheet(fancyboxCustomCssUrl),
+			]).then(([mod]) => {
+				fancyboxInstance = mod.Fancybox;
+				return fancyboxInstance;
+			});
+		}
+		return fancyboxPromise;
+	}
 
-		Fancybox.bind(".custom-md img, #post-cover img", {
+	function bindFancybox(Fancybox: any) {
+		if (isBound) return;
+		isBound = true;
+		Fancybox.bind(POST_IMG_SELECTOR, {
 			...commonOptions,
 			groupAll: true,
 		});
-
-		Fancybox.bind("[data-fancybox]", commonOptions);
+		Fancybox.bind(FANCYBOX_SELECTOR, commonOptions);
 	}
 
-	function cleanupFancybox() {
-		if (Fancybox) {
-			Fancybox.close();
-			Fancybox.unbind(document.body);
+	async function handleLightboxClick(event: MouseEvent) {
+		if (isBound) return;
+
+		const target = event.target as HTMLElement | null;
+		if (!target) return;
+
+		const fancyboxEl = target.closest<HTMLElement>(FANCYBOX_SELECTOR);
+		const postImg = target.closest<HTMLImageElement>(POST_IMG_SELECTOR);
+		const triggerEl = fancyboxEl || postImg;
+		if (!triggerEl) return;
+
+		if (postImg && !fancyboxEl && postImg.closest("a:not([data-fancybox])")) {
+			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+
+		const Fancybox = await loadFancybox();
+		bindFancybox(Fancybox);
+
+		if (fancyboxEl) {
+			const groupName = fancyboxEl.getAttribute("data-fancybox") || "";
+			const groupEls = groupName
+				? Array.from(
+						document.querySelectorAll<HTMLElement>(
+							`[data-fancybox="${CSS.escape(groupName)}"]`,
+						),
+					)
+				: [fancyboxEl];
+			const items = groupEls.map((el) => ({
+				src:
+					el.getAttribute("data-src") ||
+					el.getAttribute("href") ||
+					el.querySelector("img")?.currentSrc ||
+					el.querySelector("img")?.src ||
+					"",
+				thumb:
+					el.querySelector("img")?.currentSrc || el.querySelector("img")?.src,
+			}));
+			const startIndex = Math.max(0, groupEls.indexOf(fancyboxEl));
+			Fancybox.show(items, { ...commonOptions, startIndex });
+		} else if (postImg) {
+			const allImgs = Array.from(
+				document.querySelectorAll<HTMLImageElement>(POST_IMG_SELECTOR),
+			).filter((img) => !img.closest("a:not([data-fancybox])"));
+			const items = allImgs.map((img) => ({
+				src: img.currentSrc || img.src,
+				thumb: img.currentSrc || img.src,
+			}));
+			const startIndex = Math.max(0, allImgs.indexOf(postImg));
+			Fancybox.show(items, { ...commonOptions, startIndex });
 		}
 	}
 
-	setup();
-	document.addEventListener("astro:page-load", setup);
-	document.addEventListener("astro:before-swap", cleanupFancybox);
-	document.addEventListener("password:decrypted", () => {
-		setTimeout(setup, 200);
-	});
+	function cleanupFancybox() {
+		if (fancyboxInstance) {
+			fancyboxInstance.close();
+			fancyboxInstance.unbind(document.body);
+		}
+		isBound = false;
+	}
+
+	if (!(window as any).__teaLightboxDelegated) {
+		(window as any).__teaLightboxDelegated = true;
+		document.addEventListener("click", handleLightboxClick, true);
+		document.addEventListener("astro:before-swap", cleanupFancybox);
+		document.addEventListener("password:decrypted", () => {
+			if (fancyboxInstance && isBound) {
+				isBound = false;
+				bindFancybox(fancyboxInstance);
+			}
+		});
+	}
 </script>

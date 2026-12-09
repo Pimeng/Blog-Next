@@ -171,7 +171,7 @@ export const siteConfig: SiteConfig = {
 		// Google Analytics ID
 		googleAnalyticsId: "",
 		// Microsoft Clarity ID
-		microsoftClarityId: "vg0bj54tc1",
+		microsoftClarityId: "",
 		// Umami 统计配置
 		umamiAnalytics: {
 			// Umami Website ID

@@ -15,7 +15,6 @@ import type { Favicon } from "@/types/config";
 import { url } from "@/utils/url-utils";
 
 import "@/styles/main.css";
-import "@rehype-callouts-theme";
 
 interface Props {
 	title?: string;
@@ -57,6 +56,27 @@ if (!lang) {
 	lang = `${siteConfig.lang}`;
 }
 const siteLang = lang.replace("_", "-");
+
+// Preconnect / DNS-prefetch origins for external avatar & analytics
+const preconnectOrigins = [
+	...new Set(
+		[
+			siteConfig.analytics?.umamiAnalytics?.scriptUrl,
+			siteConfig.analytics?.umamiAnalytics?.stats?.baseUrl,
+			profileConfig.avatar,
+			siteConfig.navbar.logo?.value,
+		]
+			.map((u) => {
+				try {
+					if (u && /^https?:\/\//.test(u)) return new URL(u).origin;
+				} catch {
+					// ignore
+				}
+				return null;
+			})
+			.filter((o): o is string => Boolean(o)),
+	),
+];
 ---
 
 <!doctype html>
@@ -116,7 +136,16 @@ const siteLang = lang.replace("_", "-");
 			href={`${Astro.site}rss.xml`}
 		/>
 
-		<!-- Instant theme initialization (zero flash across loads and transitions) -->
+		{
+			preconnectOrigins.map((origin) => (
+				<>
+					<link rel="dns-prefetch" href={origin} />
+					<link rel="preconnect" href={origin} crossorigin />
+				</>
+			))
+		}
+
+		<!-- Instant theme initialization (minimal FOUC guard; full transition engine loads in cached module) -->
 		<script
 			is:inline
 			define:vars={{
@@ -126,139 +155,21 @@ const siteLang = lang.replace("_", "-");
 			}}
 		>
 			(() => {
+				const cfg = { defaultMode, darkTheme, lightTheme };
+				window.__teaThemeCfg = cfg;
 				function applyTheme(doc) {
-					const stored = localStorage.getItem("theme") || defaultMode;
+					const stored = localStorage.getItem("theme") || cfg.defaultMode;
 					const isDark =
 						stored === "dark" ||
 						(stored === "system" &&
 							window.matchMedia("(prefers-color-scheme: dark)").matches);
-
 					const root = (doc || document).documentElement;
 					root.classList.toggle("dark", isDark);
-					root.setAttribute("data-theme", isDark ? darkTheme : lightTheme);
+					root.setAttribute("data-theme", isDark ? cfg.darkTheme : cfg.lightTheme);
 					root.setAttribute("data-theme-mode", stored);
 				}
-
+				window.__teaApplyTheme = applyTheme;
 				applyTheme(document);
-
-				if (!window.__teaThemeListenersBound) {
-					window.__teaThemeListenersBound = true;
-
-					document.addEventListener("astro:before-swap", (event) => {
-						if (event.newDocument) {
-							applyTheme(event.newDocument);
-						}
-					});
-
-					document.addEventListener("astro:after-swap", () => {
-						applyTheme(document);
-					});
-
-					window
-						.matchMedia("(prefers-color-scheme: dark)")
-						.addEventListener("change", () => {
-							const stored = localStorage.getItem("theme") || defaultMode;
-							if (stored === "system") {
-								applyTheme(document);
-								window.dispatchEvent(new CustomEvent("tea:theme-change"));
-							}
-						});
-
-					window.__teaIsDark = () =>
-						document.documentElement.classList.contains("dark");
-
-					window.__teaGetThemeMode = () =>
-						localStorage.getItem("theme") || defaultMode;
-
-					window.__teaSetTheme = (mode, originElOrPoint) => {
-						const root = document.documentElement;
-						const wasDark = root.classList.contains("dark");
-						const willBeDark =
-							mode === "dark" ||
-							(mode === "system" &&
-								window.matchMedia("(prefers-color-scheme: dark)").matches);
-
-						const commit = () => {
-							localStorage.setItem("theme", mode);
-							applyTheme(document);
-							window.dispatchEvent(
-								new CustomEvent("tea:theme-change", { detail: { mode } }),
-							);
-						};
-
-						const prefersReduced = window.matchMedia(
-							"(prefers-reduced-motion: reduce)",
-						).matches;
-
-						if (
-							wasDark === willBeDark ||
-							prefersReduced ||
-							typeof document.startViewTransition !== "function"
-						) {
-							commit();
-							return;
-						}
-
-						// Compute exact radial origin from button or click coordinates
-						let x = window.innerWidth - 48;
-						let y = 30;
-						let triggerBtn = null;
-						if (originElOrPoint instanceof Element) {
-							triggerBtn = originElOrPoint;
-							const rect = originElOrPoint.getBoundingClientRect();
-							x = rect.left + rect.width / 2;
-							y = rect.top + rect.height / 2;
-						} else if (
-							originElOrPoint &&
-							typeof originElOrPoint.x === "number" &&
-							typeof originElOrPoint.y === "number"
-						) {
-							x = originElOrPoint.x;
-							y = originElOrPoint.y;
-							if (originElOrPoint.el instanceof Element) {
-								triggerBtn = originElOrPoint.el;
-							}
-						}
-
-						const feather = Math.round(
-							Math.min(180, Math.max(96, Math.hypot(window.innerWidth, window.innerHeight) * 0.085)),
-						);
-						const maxDist = Math.hypot(
-							Math.max(x, window.innerWidth - x),
-							Math.max(y, window.innerHeight - y),
-						);
-						const endR = Math.ceil(maxDist + feather + 24);
-
-						root.style.setProperty("--tea-theme-x", `${Math.round(x)}px`);
-						root.style.setProperty("--tea-theme-y", `${Math.round(y)}px`);
-						root.style.setProperty("--tea-theme-feather", `${feather}px`);
-						root.style.setProperty("--tea-theme-end-r", `${endR}px`);
-						root.setAttribute(
-							"data-tea-theme-transition",
-							willBeDark ? "to-dark" : "to-light",
-						);
-
-						// Isolate trigger button cleanly above the sweeping bloom
-						if (triggerBtn) {
-							triggerBtn.style.viewTransitionName = "tea-theme-toggle-button";
-						}
-
-						const transition = document.startViewTransition(() => {
-							commit();
-						});
-
-						transition.finished.finally(() => {
-							root.removeAttribute("data-tea-theme-transition");
-							root.style.removeProperty("--tea-theme-x");
-							root.style.removeProperty("--tea-theme-y");
-							root.style.removeProperty("--tea-theme-feather");
-							root.style.removeProperty("--tea-theme-end-r");
-							if (triggerBtn) {
-								triggerBtn.style.viewTransitionName = "";
-							}
-						});
-					};
-				}
 			})();
 		</script>
 
@@ -342,6 +253,134 @@ const siteLang = lang.replace("_", "-");
 		{enableLightbox && <FancyboxManager />}
 
 		<script>
+			function initThemeEngine() {
+				const win = window as any;
+				if (win.__teaThemeListenersBound) return;
+				win.__teaThemeListenersBound = true;
+
+				const applyTheme = (doc?: Document) => win.__teaApplyTheme?.(doc || document);
+				const getDefaultMode = () => win.__teaThemeCfg?.defaultMode || "system";
+
+				document.addEventListener("astro:before-swap", (event: any) => {
+					if (event.newDocument) {
+						applyTheme(event.newDocument);
+					}
+				});
+
+				document.addEventListener("astro:after-swap", () => {
+					applyTheme(document);
+				});
+
+				window
+					.matchMedia("(prefers-color-scheme: dark)")
+					.addEventListener("change", () => {
+						const stored = localStorage.getItem("theme") || getDefaultMode();
+						if (stored === "system") {
+							applyTheme(document);
+							window.dispatchEvent(new CustomEvent("tea:theme-change"));
+						}
+					});
+
+				win.__teaIsDark = () =>
+					document.documentElement.classList.contains("dark");
+
+				win.__teaGetThemeMode = () =>
+					localStorage.getItem("theme") || getDefaultMode();
+
+				win.__teaSetTheme = (mode: string, originElOrPoint?: any) => {
+					const root = document.documentElement;
+					const wasDark = root.classList.contains("dark");
+					const willBeDark =
+						mode === "dark" ||
+						(mode === "system" &&
+							window.matchMedia("(prefers-color-scheme: dark)").matches);
+
+					const commit = () => {
+						localStorage.setItem("theme", mode);
+						applyTheme(document);
+						window.dispatchEvent(
+							new CustomEvent("tea:theme-change", { detail: { mode } }),
+						);
+					};
+
+					const prefersReduced = window.matchMedia(
+						"(prefers-reduced-motion: reduce)",
+					).matches;
+
+					if (
+						wasDark === willBeDark ||
+						prefersReduced ||
+						typeof document.startViewTransition !== "function"
+					) {
+						commit();
+						return;
+					}
+
+					let x = window.innerWidth - 48;
+					let y = 30;
+					let triggerBtn: HTMLElement | null = null;
+					if (originElOrPoint instanceof Element) {
+						triggerBtn = originElOrPoint as HTMLElement;
+						const rect = originElOrPoint.getBoundingClientRect();
+						x = rect.left + rect.width / 2;
+						y = rect.top + rect.height / 2;
+					} else if (
+						originElOrPoint &&
+						typeof originElOrPoint.x === "number" &&
+						typeof originElOrPoint.y === "number"
+					) {
+						x = originElOrPoint.x;
+						y = originElOrPoint.y;
+						if (originElOrPoint.el instanceof Element) {
+							triggerBtn = originElOrPoint.el as HTMLElement;
+						}
+					}
+
+					const feather = Math.round(
+						Math.min(
+							180,
+							Math.max(
+								96,
+								Math.hypot(window.innerWidth, window.innerHeight) * 0.085,
+							),
+						),
+					);
+					const maxDist = Math.hypot(
+						Math.max(x, window.innerWidth - x),
+						Math.max(y, window.innerHeight - y),
+					);
+					const endR = Math.ceil(maxDist + feather + 24);
+
+					root.style.setProperty("--tea-theme-x", `${Math.round(x)}px`);
+					root.style.setProperty("--tea-theme-y", `${Math.round(y)}px`);
+					root.style.setProperty("--tea-theme-feather", `${feather}px`);
+					root.style.setProperty("--tea-theme-end-r", `${endR}px`);
+					root.setAttribute(
+						"data-tea-theme-transition",
+						willBeDark ? "to-dark" : "to-light",
+					);
+
+					if (triggerBtn) {
+						triggerBtn.style.viewTransitionName = "tea-theme-toggle-button";
+					}
+
+					const transition = document.startViewTransition(() => {
+						commit();
+					});
+
+					transition.finished.finally(() => {
+						root.removeAttribute("data-tea-theme-transition");
+						root.style.removeProperty("--tea-theme-x");
+						root.style.removeProperty("--tea-theme-y");
+						root.style.removeProperty("--tea-theme-feather");
+						root.style.removeProperty("--tea-theme-end-r");
+						if (triggerBtn) {
+							triggerBtn.style.viewTransitionName = "";
+						}
+					});
+				};
+			}
+
 			function enhanceMarkdownContainers() {
 				document
 					.querySelectorAll<HTMLElement>(
@@ -382,6 +421,7 @@ const siteLang = lang.replace("_", "-");
 					});
 			}
 
+			initThemeEngine();
 			enhanceMarkdownContainers();
 			document.addEventListener("astro:page-load", enhanceMarkdownContainers);
 		</script>
