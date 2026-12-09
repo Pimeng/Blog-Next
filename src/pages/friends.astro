@@ -8,6 +8,7 @@ import { friendsPageConfig, getEnabledFriends, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import Layout from "@/layouts/Layout.astro";
+import { extractAvatarAccents } from "@/utils/avatar-color";
 
 if (!siteConfig.pages.friends) {
 	return Astro.redirect("/404/");
@@ -20,6 +21,9 @@ if (!friendsPost) {
 
 const { Content } = await render(friendsPost);
 const items = getEnabledFriends();
+const avatarAccents = await extractAvatarAccents(
+	items.map((item) => item.imgurl),
+);
 
 const title = friendsPageConfig.title || i18n(I18nKey.friends);
 const description =
@@ -51,7 +55,222 @@ const friendOrigins = Array.from(
 <Layout title={title} description={description}>
 	<Fragment slot="head">
 		{friendOrigins.map((origin) => <link rel="dns-prefetch" href={origin} />)}
+		<style is:inline>
+			html[data-tea-warp-returning="1"]::after {
+				content: "";
+				position: fixed;
+				inset: 0;
+				z-index: 9997;
+				pointer-events: none;
+				background: radial-gradient(
+					circle at 50% 50%,
+					color-mix(in srgb, var(--tea-warp-return-accent, #ee7c37) 92%, #ffffff 8%) 0%,
+					var(--tea-warp-return-accent, #ee7c37) 42%,
+					color-mix(in srgb, var(--tea-warp-return-accent, #ee7c37) 58%, #0b0d17 42%) 100%
+				);
+			}
+			#tea-warp-return-veil {
+				position: fixed;
+				inset: 0;
+				z-index: 9998;
+				display: none;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				pointer-events: none;
+				color: #ffffff;
+				background: radial-gradient(
+					circle at 50% 50%,
+					color-mix(in srgb, var(--tea-warp-return-accent, #ee7c37) 92%, #ffffff 8%) 0%,
+					var(--tea-warp-return-accent, #ee7c37) 42%,
+					color-mix(in srgb, var(--tea-warp-return-accent, #ee7c37) 58%, #0b0d17 42%) 100%
+				);
+			}
+			html[data-tea-warp-returning="1"] #tea-warp-return-veil {
+				display: flex;
+			}
+			#tea-warp-return-veil .twr-streaks {
+				position: absolute;
+				inset: 0;
+				pointer-events: none;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+			}
+			#tea-warp-return-veil .twr-streak {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				width: var(--streak-len, 80px);
+				height: 2px;
+				border-radius: 9999px;
+				background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 100%);
+				transform-origin: left center;
+				transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-edge, 42vmax)) scaleX(1.55);
+				opacity: 0.78;
+			}
+			#tea-warp-return-veil .twr-core {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				text-align: center;
+				padding: 1.5rem;
+				max-width: 24rem;
+			}
+			#tea-warp-return-veil .twr-avatar-wrap {
+				position: relative;
+				width: 5.5rem;
+				height: 5.5rem;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				margin-bottom: 1.25rem;
+			}
+			#tea-warp-return-veil .twr-orbit {
+				position: absolute;
+				border-radius: 9999px;
+				border: 1.5px solid rgba(255, 255, 255, 0.32);
+			}
+			#tea-warp-return-veil .twr-orbit-outer {
+				inset: -10px;
+				border-style: dashed;
+			}
+			#tea-warp-return-veil .twr-orbit-inner {
+				inset: -3px;
+				border-color: rgba(255, 255, 255, 0.55);
+			}
+			#tea-warp-return-veil .twr-avatar {
+				width: 4.5rem;
+				height: 4.5rem;
+				border-radius: 9999px;
+				object-fit: cover;
+				border: 2.5px solid rgba(255, 255, 255, 0.9);
+				box-shadow: 0 12px 32px rgba(0, 0, 0, 0.26);
+				background: rgba(15, 17, 26, 0.35);
+			}
+			#tea-warp-return-veil .twr-kicker {
+				font-family: var(--font-mono, ui-monospace, monospace);
+				font-size: 0.68rem;
+				letter-spacing: 0.22em;
+				text-transform: uppercase;
+				color: rgba(255, 255, 255, 0.78);
+				margin-bottom: 0.35rem;
+			}
+			#tea-warp-return-veil .twr-title {
+				font-size: 1.5rem;
+				font-weight: 800;
+				line-height: 1.25;
+				color: #ffffff;
+				text-shadow: 0 2px 16px rgba(0, 0, 0, 0.2);
+			}
+			#tea-warp-return-veil .twr-host {
+				margin-top: 0.35rem;
+				font-family: var(--font-mono, ui-monospace, monospace);
+				font-size: 0.8rem;
+				color: rgba(255, 255, 255, 0.85);
+				padding: 0.2rem 0.65rem;
+				border-radius: 9999px;
+				background: rgba(0, 0, 0, 0.18);
+				border: 1px solid rgba(255, 255, 255, 0.2);
+			}
+			#tea-warp-return-veil .twr-status {
+				margin-top: 1.35rem;
+				display: inline-flex;
+				align-items: center;
+				gap: 0.5rem;
+				font-size: 0.8rem;
+				font-weight: 500;
+				color: rgba(255, 255, 255, 0.92);
+			}
+			#tea-warp-return-veil .twr-dot {
+				width: 0.48rem;
+				height: 0.48rem;
+				border-radius: 9999px;
+				background: #ffffff;
+				box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+			}
+		</style>
+		<script is:inline>
+			(() => {
+				try {
+					if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+					const nav = performance.getEntriesByType("navigation")[0];
+					if (nav && nav.type !== "back_forward") return;
+					const raw = sessionStorage.getItem("tea_friend_warp_return");
+					if (!raw) return;
+					const data = JSON.parse(raw);
+					if (!data || typeof data.ts !== "number" || Date.now() - data.ts > 15 * 60 * 1000) {
+						sessionStorage.removeItem("tea_friend_warp_return");
+						return;
+					}
+					window.__teaWarpReturnSeed = data;
+					const root = document.documentElement;
+					if (data.accent) {
+						root.style.setProperty("--tea-warp-return-accent", String(data.accent));
+					}
+					root.setAttribute("data-tea-warp-returning", "1");
+					// Safety fallback in case hydration fails or is delayed
+					window.setTimeout(() => {
+						root.removeAttribute("data-tea-warp-returning");
+					}, 2500);
+				} catch {
+					// ignore
+				}
+			})();
+		</script>
 	</Fragment>
+
+	<!-- Instant 0ms Return Veil (hydrated synchronously before Svelte mounts) -->
+	<div id="tea-warp-return-veil" aria-hidden="true">
+		<div class="twr-streaks">
+			{Array.from({ length: 36 }, (_, i) => {
+				const angle = i * 10 + (i % 2 === 0 ? 2 : -2);
+				const rad = (angle * Math.PI) / 180;
+				const cos = Math.max(0.08, Math.abs(Math.cos(rad)));
+				const sin = Math.max(0.08, Math.abs(Math.sin(rad)));
+				const len = 64 + (i % 4) * 26;
+				const edgeDist = `calc(min(${(48 / cos).toFixed(2)}vw, ${(48 / sin).toFixed(2)}vh) - ${52 + (i % 3) * 18}px)`;
+				return (
+					<span
+						class="twr-streak"
+						style={`--streak-angle: ${angle}deg; --streak-len: ${len}px; --streak-edge: ${edgeDist};`}
+					/>
+				);
+			})}
+		</div>
+		<div class="twr-core">
+			<div class="twr-avatar-wrap">
+				<span class="twr-orbit twr-orbit-outer"></span>
+				<span class="twr-orbit twr-orbit-inner"></span>
+				<img class="twr-avatar" data-twr-avatar alt="" referrerpolicy="no-referrer" />
+			</div>
+			<div class="twr-kicker">WELCOME BACK</div>
+			<div class="twr-title" data-twr-title></div>
+			<div class="twr-host" data-twr-host></div>
+			<div class="twr-status">
+				<span class="twr-dot"></span>
+				<span data-twr-status></span>
+			</div>
+		</div>
+	</div>
+	<script is:inline>
+		(() => {
+			const data = window.__teaWarpReturnSeed;
+			const veil = document.getElementById("tea-warp-return-veil");
+			if (!data || !veil) return;
+			const img = veil.querySelector("[data-twr-avatar]");
+			const titleEl = veil.querySelector("[data-twr-title]");
+			const hostEl = veil.querySelector("[data-twr-host]");
+			const statusEl = veil.querySelector("[data-twr-status]");
+			if (img && data.imgurl) img.setAttribute("src", String(data.imgurl));
+			if (titleEl && data.title) titleEl.textContent = String(data.title);
+			if (hostEl && data.host) hostEl.textContent = String(data.host);
+			if (statusEl && data.title) {
+				statusEl.textContent = `已从 ${data.title} 返航 · 欢迎回到茶馆`;
+			}
+		})();
+	</script>
+
 	<Navbar />
 
 	<main transition:name="tea-main-pane" class="flex-1 w-full">
@@ -64,6 +283,7 @@ const friendOrigins = Array.from(
 				desc: item.desc,
 				siteurl: item.siteurl,
 				tags: item.tags,
+				accent: avatarAccents.get(item.imgurl.trim()) ?? undefined,
 			}))}
 			title={title}
 			description={description}

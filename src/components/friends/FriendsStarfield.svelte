@@ -11,6 +11,10 @@
 		desc: string;
 		siteurl: string;
 		tags?: string[];
+		accent?: {
+			main: string;
+			soft: string;
+		};
 	}
 
 	export let friends: StarFriend[] = [];
@@ -145,6 +149,9 @@
 	];
 
 	function getFriendAccent(friend: StarFriend, idx: number) {
+		if (friend.accent?.main && friend.accent?.soft) {
+			return friend.accent;
+		}
 		const firstTag = friend.tags?.[0];
 		if (firstTag && ACCENT_PALETTE[firstTag]) {
 			if (firstTag === "Blog" && idx % 3 === 1) {
@@ -1641,6 +1648,11 @@
 				if (el.style.visibility !== "hidden") {
 					el.style.visibility = "hidden";
 				}
+				// Ensure a newly mounted picked card still receives its real transform once so releaseCard() targets the true slot
+				if (pickedIndex === i && !offscreen && !el.style.transform) {
+					const scale = (DRIFT_BASE_SCALE * d.depth * camZoom * d.blastScaleRatio) / cardLod;
+					el.style.transform = `translate3d(${(sx - halfW).toFixed(1)}px, ${(sy - halfH).toFixed(1)}px, 0) scale(${scale.toFixed(4)}) rotate(${d.renderTilt.toFixed(2)}deg)`;
+				}
 				continue;
 			}
 
@@ -2226,7 +2238,7 @@
 				(stageEl.querySelector(`[data-drift-card="${index}"]`) as HTMLElement | null);
 			const mappedScale =
 				(DRIFT_CARD_W * DRIFT_BASE_SCALE * d.depth * camZoom) / pickedCardW;
-			if (cardEl) {
+			if (cardEl && cardEl.style.transform) {
 				const rect = cardEl.getBoundingClientRect();
 				return {
 					x: rect.left + rect.width / 2 - baseLeft,
@@ -2748,21 +2760,48 @@
 		originX: number;
 		originY: number;
 		maxRadius: number;
-		phase: "expanding" | "warming" | "warping" | "canceling";
+		phase:
+			| "expanding"
+			| "warming"
+			| "warping"
+			| "canceling"
+			| "returning"
+			| "returning-converge"
+			| "returning-close";
 		statusText: string;
 		probeDone: boolean;
 	}
 
-	const WARP_STREAKS = Array.from({ length: 18 }, (_, i) => ({
-		angle: i * 20 + (i % 2 === 0 ? 4 : -4),
-		delay: (i % 6) * 28,
-		len: 70 + (i % 4) * 28,
-		offset: 48 + (i % 3) * 18,
-	}));
+	const WARP_RETURN_KEY = "tea_friend_warp_return";
+	const WARP_RETURN_TTL_MS = 15 * 60 * 1000;
+
+	const WARP_STREAKS = Array.from({ length: 36 }, (_, i) => {
+		const angle = i * 10 + (i % 2 === 0 ? 2 : -2);
+		const rad = (angle * Math.PI) / 180;
+		const cos = Math.max(0.08, Math.abs(Math.cos(rad)));
+		const sin = Math.max(0.08, Math.abs(Math.sin(rad)));
+		return {
+			angle,
+			delay: (i % 9) * 14,
+			len: 64 + (i % 4) * 26,
+			offset: 44 + (i % 3) * 16,
+			edgeDist: `calc(min(${(48 / cos).toFixed(2)}vw, ${(48 / sin).toFixed(2)}vh) - ${52 + (i % 3) * 18}px)`,
+			shootDist: `calc(min(${(58 / cos).toFixed(2)}vw, ${(58 / sin).toFixed(2)}vh))`,
+		};
+	});
 
 	let warpPortal: WarpPortalState | null = null;
 	let warpTimers: number[] = [];
 	let warpAbort: AbortController | null = null;
+
+	function portalToBody(node: HTMLElement) {
+		document.body.appendChild(node);
+		return {
+			destroy() {
+				node.remove();
+			},
+		};
+	}
 
 	function clearWarpPending() {
 		for (const id of warpTimers) {
@@ -2775,12 +2814,224 @@
 		}
 	}
 
+	function saveWarpReturnPayload(portal: WarpPortalState) {
+		try {
+			sessionStorage.setItem(
+				WARP_RETURN_KEY,
+				JSON.stringify({
+					title: portal.friend.title,
+					imgurl: portal.friend.imgurl,
+					siteurl: portal.friend.siteurl,
+					host: portal.host,
+					accent: portal.accent,
+					originX: portal.originX,
+					originY: portal.originY,
+					ts: Date.now(),
+				}),
+			);
+		} catch {
+			// Ignore private-mode storage errors
+		}
+	}
+
+	function consumeWarpReturnPayload(): {
+		title: string;
+		imgurl: string;
+		siteurl: string;
+		host: string;
+		accent: string;
+		originX: number;
+		originY: number;
+	} | null {
+		try {
+			const raw = sessionStorage.getItem(WARP_RETURN_KEY);
+			if (!raw) return null;
+			sessionStorage.removeItem(WARP_RETURN_KEY);
+			const parsed = JSON.parse(raw);
+			if (!parsed || typeof parsed.ts !== "number") return null;
+			if (Date.now() - parsed.ts > WARP_RETURN_TTL_MS) return null;
+			return parsed;
+		} catch {
+			try {
+				sessionStorage.removeItem(WARP_RETURN_KEY);
+			} catch {
+				// ignore
+			}
+			return null;
+		}
+	}
+
+	function openCardInstantly(index: number) {
+		if (index < 0 || index >= friends.length) return;
+		camVx = 0;
+		camVy = 0;
+		camFocusTarget = null;
+		camZoomTarget = camZoom;
+		bringCardToFront(index);
+		updatePickedDimensions();
+
+		// Ensure the card's drifting slot is on-screen and its DOM transform is synced BEFORE hiding it,
+		// so releaseCard() computes the exact slot anchor instead of an uninitialized (0, 0) rect.
+		if (viewMode === "cosmos" && driftStates[index]) {
+			const d = driftStates[index];
+			const dx = wrapDelta(d.x - camX, worldW);
+			const dy = wrapDelta(d.y - camY, worldH);
+			const sx = stageW / 2 + dx * camZoom;
+			const sy = stageH / 2 + dy * camZoom;
+			const margin = 80;
+			if (
+				sx < margin ||
+				sx > stageW - margin ||
+				sy < margin ||
+				sy > stageH - margin
+			) {
+				camX = d.x;
+				camY = d.y;
+			}
+			applyDriftCardTransforms();
+		}
+
+		const vc = getViewportCenter();
+		openCenterX = Math.round(vc.cx);
+		openCenterY = Math.round(vc.cy);
+		const anchor = computeCardAnchor(index, false, null);
+		originX = anchor.x;
+		originY = anchor.y;
+		originScale = anchor.scale;
+		originRotZ = anchor.rotZ;
+		originOpacity = anchor.opacity;
+		pickedIndex = index;
+		isDragging = false;
+		pendingAutoLevel = false;
+		autoLeveling = false;
+		releaseElapsed = 0;
+		velX = 0;
+		velY = 0;
+		glareX = 48;
+		glareY = 32;
+		cardPosX = openCenterX;
+		cardPosY = openCenterY;
+		cardScale = 1;
+		cardRotZ = 0;
+		cardOpacity = 1;
+		rotX = 0;
+		rotY = 0;
+		backdropAlpha = 1;
+		pickupPhase = "open";
+	}
+
+	function resolveVisibleVisitArrowCenter(): { x: number; y: number } | null {
+		if (typeof document === "undefined") return null;
+		const arrows = Array.from(
+			document.querySelectorAll<HTMLElement>("[data-visit-arrow]"),
+		);
+		const target =
+			arrows.find((el) => {
+				const face = el.closest(".star-3d-face");
+				return face && face.getAttribute("aria-hidden") !== "true";
+			}) || arrows[0];
+		if (!target) return null;
+		const rect = target.getBoundingClientRect();
+		if (rect.width <= 0 || rect.height <= 0) return null;
+		return {
+			x: rect.left + rect.width / 2,
+			y: rect.top + rect.height / 2,
+		};
+	}
+
+	function playWarpReturn(source: {
+		friend: StarFriend;
+		href: string;
+		host: string;
+		accent: string;
+		originX: number;
+		originY: number;
+	}) {
+		if (prefersReducedMotion) {
+			clearWarpPending();
+			warpPortal = null;
+			return;
+		}
+		clearWarpPending();
+		const vw = window.innerWidth || 1280;
+		const vh = window.innerHeight || 720;
+		const ox = Math.min(vw, Math.max(0, source.originX));
+		const oy = Math.min(vh, Math.max(0, source.originY));
+		const maxRadius =
+			Math.hypot(Math.max(ox, vw - ox), Math.max(oy, vh - oy)) + 40;
+
+		warpPortal = {
+			friend: source.friend,
+			href: source.href,
+			host: source.host,
+			accent: source.accent,
+			originX: ox,
+			originY: oy,
+			maxRadius,
+			phase: "returning",
+			statusText: `已从 ${source.friend.title} 返航 · 欢迎回到茶馆`,
+			probeDone: true,
+		};
+
+		// Hand off from the synchronous <head> / 0ms SSR return veil once the Svelte overlay paints
+		requestAnimationFrame(() => {
+			document.documentElement.removeAttribute("data-tea-warp-returning");
+			document.getElementById("tea-warp-return-veil")?.remove();
+		});
+
+		// Stage 1: Hold parked outer streaks briefly once page is ready, then trigger inward converge
+		const convergeTimer = window.setTimeout(() => {
+			if (warpPortal && warpPortal.phase === "returning") {
+				warpPortal = { ...warpPortal, phase: "returning-converge" };
+			}
+		}, 280);
+
+		// Stage 2: After streaks finish converging into center, contract overlay straight into the card's visit button
+		const closeTimer = window.setTimeout(() => {
+			if (
+				warpPortal &&
+				(warpPortal.phase === "returning" ||
+					warpPortal.phase === "returning-converge")
+			) {
+				const liveArrow = resolveVisibleVisitArrowCenter();
+				const targetX = liveArrow ? liveArrow.x : warpPortal.originX;
+				const targetY = liveArrow ? liveArrow.y : warpPortal.originY;
+				const curVw = window.innerWidth || vw;
+				const curVh = window.innerHeight || vh;
+				const curMaxR =
+					Math.hypot(
+						Math.max(targetX, curVw - targetX),
+						Math.max(targetY, curVh - targetY),
+					) + 40;
+				warpPortal = {
+					...warpPortal,
+					originX: targetX,
+					originY: targetY,
+					maxRadius: curMaxR,
+					phase: "returning-close",
+				};
+			}
+		}, 980);
+		const doneTimer = window.setTimeout(() => {
+			if (
+				warpPortal &&
+				(warpPortal.phase === "returning" ||
+					warpPortal.phase === "returning-converge" ||
+					warpPortal.phase === "returning-close")
+			) {
+				warpPortal = null;
+			}
+		}, 1620);
+		warpTimers.push(convergeTimer, closeTimer, doneTimer);
+	}
+
 	function launchWarp() {
 		if (!warpPortal || warpPortal.phase === "warping" || warpPortal.phase === "canceling") {
 			return;
 		}
 		clearWarpPending();
 		const targetHref = warpPortal.href;
+		saveWarpReturnPayload(warpPortal);
 		warpPortal = {
 			...warpPortal,
 			phase: "warping",
@@ -3056,12 +3307,57 @@
 		};
 		const onWindowResize = () => syncFxCanvasSize();
 
-		const onPageShow = () => {
-			if (warpPortal) {
+		const onPageShow = (event: PageTransitionEvent) => {
+			if (warpPortal && warpPortal.phase === "warping") {
+				consumeWarpReturnPayload();
+				playWarpReturn({
+					friend: warpPortal.friend,
+					href: warpPortal.href,
+					host: warpPortal.host,
+					accent: warpPortal.accent,
+					originX: warpPortal.originX,
+					originY: warpPortal.originY,
+				});
+				return;
+			}
+			if (event.persisted && warpPortal) {
 				clearWarpPending();
 				warpPortal = null;
 			}
 		};
+
+		// Handle non-bfcache back navigation from an external friend site
+		const navEntry = performance.getEntriesByType(
+			"navigation",
+		)[0] as PerformanceNavigationTiming | undefined;
+		const pendingReturn = consumeWarpReturnPayload();
+		if (pendingReturn && navEntry?.type === "back_forward") {
+			const targetHref = resolveHref(pendingReturn.siteurl);
+			const matchedIdx = friends.findIndex(
+				(f) => resolveHref(f.siteurl) === targetHref,
+			);
+			if (matchedIdx >= 0) {
+				openCardInstantly(matchedIdx);
+			}
+			const vw = window.innerWidth || 1280;
+			const vh = window.innerHeight || 720;
+			playWarpReturn({
+				friend:
+					matchedIdx >= 0
+						? friends[matchedIdx]
+						: {
+								title: pendingReturn.title,
+								imgurl: pendingReturn.imgurl,
+								desc: "",
+								siteurl: pendingReturn.siteurl,
+							},
+				href: targetHref,
+				host: pendingReturn.host,
+				accent: pendingReturn.accent,
+				originX: pendingReturn.originX ?? vw / 2,
+				originY: pendingReturn.originY ?? vh / 2,
+			});
+		}
 
 		document.addEventListener("visibilitychange", onVisibilityChange);
 		window.addEventListener("resize", onWindowResize, { passive: true });
@@ -3796,10 +4092,14 @@
 	<!-- Interstellar Friend Visit Warp Overlay -->
 	{#if warpPortal}
 		<div
+			use:portalToBody
 			class="star-warp-portal"
-			class:is-expanded={warpPortal.phase === "warming" || warpPortal.phase === "warping"}
+			class:is-expanded={warpPortal.phase === "warming" || warpPortal.phase === "warping" || warpPortal.phase === "returning" || warpPortal.phase === "returning-converge"}
 			class:is-warping={warpPortal.phase === "warping"}
 			class:is-canceling={warpPortal.phase === "canceling"}
+			class:is-returning={warpPortal.phase === "returning"}
+			class:is-returning-converge={warpPortal.phase === "returning-converge"}
+			class:is-returning-close={warpPortal.phase === "returning-close"}
 			style="
 				--warp-accent: {warpPortal.accent};
 				--warp-x: {warpPortal.originX}px;
@@ -3808,7 +4108,9 @@
 			"
 			role="dialog"
 			aria-modal="true"
-			aria-label={`正在前往 ${warpPortal.friend.title}`}
+			aria-label={warpPortal.phase === "returning" || warpPortal.phase === "returning-converge" || warpPortal.phase === "returning-close"
+				? `已从 ${warpPortal.friend.title} 返航`
+				: `正在前往 ${warpPortal.friend.title}`}
 		>
 			<div class="star-warp-bg" aria-hidden="true"></div>
 			<div class="star-warp-streaks" aria-hidden="true">
@@ -3820,6 +4122,8 @@
 							--streak-delay: {streak.delay}ms;
 							--streak-len: {streak.len}px;
 							--streak-offset: {streak.offset}px;
+							--streak-edge: {streak.edgeDist};
+							--streak-shoot: {streak.shootDist};
 						"
 					></span>
 				{/each}
@@ -3837,7 +4141,11 @@
 					/>
 				</div>
 
-				<div class="star-warp-kicker">WARP DESTINATION</div>
+				<div class="star-warp-kicker">
+					{warpPortal.phase === "returning" || warpPortal.phase === "returning-converge" || warpPortal.phase === "returning-close"
+						? "WELCOME BACK"
+						: "WARP DESTINATION"}
+				</div>
 				<h3 class="star-warp-title">{warpPortal.friend.title}</h3>
 				<div class="star-warp-host">{warpPortal.host}</div>
 
@@ -3847,7 +4155,7 @@
 				</div>
 			</div>
 
-			{#if warpPortal.phase !== "warping"}
+			{#if warpPortal.phase === "expanding" || warpPortal.phase === "warming"}
 				<div class="star-warp-actions">
 					<button
 						type="button"
@@ -4670,6 +4978,81 @@
 		transition: clip-path 0.28s cubic-bezier(0.4, 0, 1, 1);
 	}
 
+	.star-warp-portal.is-returning,
+	.star-warp-portal.is-returning-converge,
+	.star-warp-portal.is-returning-close {
+		pointer-events: none;
+	}
+
+	.star-warp-portal.is-returning,
+	.star-warp-portal.is-returning-converge {
+		transition: none;
+	}
+
+	.star-warp-portal.is-returning-close {
+		clip-path: circle(16px at var(--warp-x, 50%) var(--warp-y, 50%));
+		opacity: 0;
+		transition:
+			clip-path 0.58s cubic-bezier(0.22, 1, 0.36, 1),
+			opacity 0.14s ease 0.46s;
+	}
+
+	/* Phase 1: Parked visibly along all 4 edges & corners while page finishes settling */
+	.star-warp-portal.is-returning .star-warp-streak {
+		opacity: 0.78;
+		background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 100%);
+		transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-edge, 42vmax)) scaleX(1.55);
+	}
+
+	/* Phase 2: Rush inward from all edges & corners into the center badge */
+	.star-warp-portal.is-returning-converge .star-warp-streak {
+		opacity: 0.78;
+		background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 100%);
+		transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-edge, 42vmax)) scaleX(1.55);
+		animation: star-warp-converge 0.54s cubic-bezier(0.22, 1, 0.36, 1) var(--streak-delay, 0ms) forwards;
+	}
+
+	@keyframes star-warp-converge {
+		0% {
+			opacity: 0.85;
+			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-edge, 42vmax)) scaleX(1.55);
+		}
+		35% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-offset, 44px)) scaleX(0.18);
+		}
+	}
+
+	.star-warp-portal.is-returning .star-warp-core,
+	.star-warp-portal.is-returning-converge .star-warp-core {
+		opacity: 1;
+		transform: scale(1);
+		filter: none;
+		transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.star-warp-portal.is-returning-close .star-warp-core {
+		opacity: 0;
+		transform: scale(0.86);
+		transition: opacity 0.26s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.star-warp-portal.is-returning .star-warp-flash {
+		animation: star-warp-return-flash 0.22s ease-out forwards;
+	}
+
+	@keyframes star-warp-return-flash {
+		from {
+			opacity: 0.62;
+		}
+		to {
+			opacity: 0;
+		}
+	}
+
 	.star-warp-bg {
 		position: absolute;
 		inset: 0;
@@ -4717,14 +5100,14 @@
 	@keyframes star-warp-shoot {
 		0% {
 			opacity: 0;
-			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-offset, 50px)) scaleX(0.25);
+			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-offset, 48px)) scaleX(0.25);
 		}
 		22% {
 			opacity: 0.95;
 		}
 		100% {
 			opacity: 0;
-			transform: rotate(var(--streak-angle, 0deg)) translateX(min(56vw, 56vh)) scaleX(3.2);
+			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-shoot, 56vmax)) scaleX(3.2);
 		}
 	}
 
