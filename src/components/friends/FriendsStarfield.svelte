@@ -2740,7 +2740,201 @@
 		}
 	}
 
+	interface WarpPortalState {
+		friend: StarFriend;
+		href: string;
+		host: string;
+		accent: string;
+		originX: number;
+		originY: number;
+		maxRadius: number;
+		phase: "expanding" | "warming" | "warping" | "canceling";
+		statusText: string;
+		probeDone: boolean;
+	}
+
+	const WARP_STREAKS = Array.from({ length: 18 }, (_, i) => ({
+		angle: i * 20 + (i % 2 === 0 ? 4 : -4),
+		delay: (i % 6) * 28,
+		len: 70 + (i % 4) * 28,
+		offset: 48 + (i % 3) * 18,
+	}));
+
+	let warpPortal: WarpPortalState | null = null;
+	let warpTimers: number[] = [];
+	let warpAbort: AbortController | null = null;
+
+	function clearWarpPending() {
+		for (const id of warpTimers) {
+			window.clearTimeout(id);
+		}
+		warpTimers = [];
+		if (warpAbort) {
+			warpAbort.abort();
+			warpAbort = null;
+		}
+	}
+
+	function launchWarp() {
+		if (!warpPortal || warpPortal.phase === "warping" || warpPortal.phase === "canceling") {
+			return;
+		}
+		clearWarpPending();
+		const targetHref = warpPortal.href;
+		warpPortal = {
+			...warpPortal,
+			phase: "warping",
+			statusText: "航道就绪 · 正在跃迁…",
+		};
+		const navTimer = window.setTimeout(() => {
+			window.location.href = targetHref;
+		}, 430);
+		warpTimers.push(navTimer);
+	}
+
+	function cancelWarp() {
+		if (!warpPortal || warpPortal.phase === "canceling") return;
+		clearWarpPending();
+		warpPortal = {
+			...warpPortal,
+			phase: "canceling",
+		};
+		const closeTimer = window.setTimeout(() => {
+			warpPortal = null;
+		}, 290);
+		warpTimers.push(closeTimer);
+	}
+
+	function handleVisitClick(event: MouseEvent, friend: StarFriend) {
+		if (
+			event.defaultPrevented ||
+			event.button !== 0 ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.shiftKey ||
+			event.altKey ||
+			prefersReducedMotion
+		) {
+			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+
+		clearWarpPending();
+
+		const href = resolveHref(friend.siteurl);
+		const host = formatHost(friend.siteurl);
+		const targetEl = event.currentTarget as HTMLElement | null;
+		const rect = targetEl?.getBoundingClientRect();
+		const vw = window.innerWidth || 1280;
+		const vh = window.innerHeight || 720;
+		const originX = rect ? rect.left + rect.width / 2 : event.clientX || vw / 2;
+		const originY = rect ? rect.top + rect.height / 2 : event.clientY || vh / 2;
+		const maxRadius =
+			Math.hypot(
+				Math.max(originX, vw - originX),
+				Math.max(originY, vh - originY),
+			) + 40;
+
+		warpPortal = {
+			friend,
+			href,
+			host,
+			accent: pickedAccent.main,
+			originX,
+			originY,
+			maxRadius,
+			phase: "expanding",
+			statusText: "正在建立星际连接…",
+			probeDone: false,
+		};
+
+		// Trigger circle clip-path bloom on the next paint frame
+		requestAnimationFrame(() => {
+			requestAnimationFrame(() => {
+				if (warpPortal && warpPortal.phase === "expanding") {
+					warpPortal = { ...warpPortal, phase: "warming" };
+				}
+			});
+		});
+
+		// Ensure DNS + TCP/TLS + Speculation prefetch are warmed immediately
+		prewarmExternalUrl(href, { force: true });
+
+		let minHoldDone = false;
+		let probeSettled = false;
+
+		const maybeLaunch = () => {
+			if (!warpPortal || warpPortal.phase === "canceling" || warpPortal.phase === "warping") {
+				return;
+			}
+			if (minHoldDone && probeSettled) {
+				launchWarp();
+			}
+		};
+
+		// Minimum hold so the color bloom & transition screen never flashes abruptly
+		const minTimer = window.setTimeout(() => {
+			minHoldDone = true;
+			if (warpPortal && !probeSettled) {
+				warpPortal = {
+					...warpPortal,
+					statusText: "网络稍慢，正在预热连接…",
+				};
+			}
+			maybeLaunch();
+		}, 620);
+		warpTimers.push(minTimer);
+
+		// Maximum wait ceiling so slow/unreachable hosts never stall the user
+		const maxTimer = window.setTimeout(() => {
+			probeSettled = true;
+			minHoldDone = true;
+			maybeLaunch();
+		}, 2150);
+		warpTimers.push(maxTimer);
+
+		// Lightweight cross-origin connectivity probe (no-cors)
+		const controller = new AbortController();
+		warpAbort = controller;
+		const probeTimeout = window.setTimeout(() => controller.abort(), 1950);
+		warpTimers.push(probeTimeout);
+
+		let probeUrl = href;
+		try {
+			probeUrl = `${new URL(href).origin}/`;
+		} catch {
+			// keep href
+		}
+
+		fetch(probeUrl, {
+			mode: "no-cors",
+			cache: "no-store",
+			signal: controller.signal,
+		})
+			.catch(() => {
+				// Network error / abort still resolves readiness cleanly
+			})
+			.finally(() => {
+				probeSettled = true;
+				if (warpPortal && warpPortal.phase === "warming") {
+					warpPortal = {
+						...warpPortal,
+						probeDone: true,
+						statusText: "连接就绪 · 准备起飞",
+					};
+				}
+				maybeLaunch();
+			});
+	}
+
 	function handleKeydown(e: KeyboardEvent) {
+		if (warpPortal && e.key === "Escape") {
+			e.preventDefault();
+			cancelWarp();
+			return;
+		}
 		if (pickedIndex === null) return;
 		if (e.key === "Escape") {
 			e.preventDefault();
@@ -2862,9 +3056,17 @@
 		};
 		const onWindowResize = () => syncFxCanvasSize();
 
+		const onPageShow = () => {
+			if (warpPortal) {
+				clearWarpPending();
+				warpPortal = null;
+			}
+		};
+
 		document.addEventListener("visibilitychange", onVisibilityChange);
 		window.addEventListener("resize", onWindowResize, { passive: true });
 		window.addEventListener("keydown", handleKeydown);
+		window.addEventListener("pageshow", onPageShow);
 		resumeLoop();
 
 		return () => {
@@ -2874,12 +3076,14 @@
 			document.removeEventListener("visibilitychange", onVisibilityChange);
 			window.removeEventListener("resize", onWindowResize);
 			window.removeEventListener("keydown", handleKeydown);
+			window.removeEventListener("pageshow", onPageShow);
 			cancelAnimationFrame(rafId);
 			rafId = 0;
 		};
 	});
 
 	onDestroy(() => {
+		clearWarpPending();
 		cancelGatherAnims();
 		cancelSpritePrebuild();
 		stopActiveFuseAudio();
@@ -3490,6 +3694,7 @@
 								class="star-visit-arrow group/arrow"
 								class:is-arrow-entering={pickupPhase === "entering"}
 								class:is-arrow-closing={pickupPhase === "closing"}
+								on:click={(e) => pickedFriend && handleVisitClick(e, pickedFriend)}
 							>
 								<svg
 									class="star-visit-arrow-icon transition-transform duration-200 group-hover/arrow:translate-x-0.5 group-hover/arrow:-translate-y-0.5"
@@ -3567,6 +3772,7 @@
 								class="star-visit-arrow group/arrow"
 								class:is-arrow-entering={pickupPhase === "entering"}
 								class:is-arrow-closing={pickupPhase === "closing"}
+								on:click={(e) => pickedFriend && handleVisitClick(e, pickedFriend)}
 							>
 								<svg
 									class="star-visit-arrow-icon transition-transform duration-200 group-hover/arrow:translate-x-0.5 group-hover/arrow:-translate-y-0.5"
@@ -3584,6 +3790,83 @@
 					</div>
 				</div>
 			</div>
+		</div>
+	{/if}
+
+	<!-- Interstellar Friend Visit Warp Overlay -->
+	{#if warpPortal}
+		<div
+			class="star-warp-portal"
+			class:is-expanded={warpPortal.phase === "warming" || warpPortal.phase === "warping"}
+			class:is-warping={warpPortal.phase === "warping"}
+			class:is-canceling={warpPortal.phase === "canceling"}
+			style="
+				--warp-accent: {warpPortal.accent};
+				--warp-x: {warpPortal.originX}px;
+				--warp-y: {warpPortal.originY}px;
+				--warp-r: {warpPortal.maxRadius}px;
+			"
+			role="dialog"
+			aria-modal="true"
+			aria-label={`正在前往 ${warpPortal.friend.title}`}
+		>
+			<div class="star-warp-bg" aria-hidden="true"></div>
+			<div class="star-warp-streaks" aria-hidden="true">
+				{#each WARP_STREAKS as streak}
+					<span
+						class="star-warp-streak"
+						style="
+							--streak-angle: {streak.angle}deg;
+							--streak-delay: {streak.delay}ms;
+							--streak-len: {streak.len}px;
+							--streak-offset: {streak.offset}px;
+						"
+					></span>
+				{/each}
+			</div>
+
+			<div class="star-warp-core">
+				<div class="star-warp-avatar-wrap">
+					<span class="star-warp-orbit star-warp-orbit-outer" aria-hidden="true"></span>
+					<span class="star-warp-orbit star-warp-orbit-inner" aria-hidden="true"></span>
+					<img
+						src={warpPortal.friend.imgurl}
+						alt={warpPortal.friend.title}
+						class="star-warp-avatar"
+						referrerpolicy="no-referrer"
+					/>
+				</div>
+
+				<div class="star-warp-kicker">WARP DESTINATION</div>
+				<h3 class="star-warp-title">{warpPortal.friend.title}</h3>
+				<div class="star-warp-host">{warpPortal.host}</div>
+
+				<div class="star-warp-status">
+					<span class="star-warp-dot" aria-hidden="true"></span>
+					<span>{warpPortal.statusText}</span>
+				</div>
+			</div>
+
+			{#if warpPortal.phase !== "warping"}
+				<div class="star-warp-actions">
+					<button
+						type="button"
+						class="star-warp-action-btn"
+						on:click={cancelWarp}
+					>
+						取消
+					</button>
+					<button
+						type="button"
+						class="star-warp-action-btn star-warp-action-primary"
+						on:click={launchWarp}
+					>
+						立即起飞 →
+					</button>
+				</div>
+			{/if}
+
+			<div class="star-warp-flash" aria-hidden="true"></div>
 		</div>
 	{/if}
 </section>
@@ -4358,5 +4641,304 @@
 		background-color: rgba(5, 6, 11, 0.82);
 		backdrop-filter: blur(4px);
 		-webkit-backdrop-filter: blur(4px);
+	}
+
+	/* ============================================================================
+	 * Interstellar Friend Visit Warp Portal (Color Bloom -> Warmup -> Hyperspace)
+	 * ========================================================================== */
+	.star-warp-portal {
+		position: fixed;
+		inset: 0;
+		z-index: 9999;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		overflow: hidden;
+		color: #ffffff;
+		clip-path: circle(18px at var(--warp-x, 50%) var(--warp-y, 50%));
+		transition: clip-path 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+		will-change: clip-path;
+	}
+
+	.star-warp-portal.is-expanded {
+		clip-path: circle(var(--warp-r, 150vmax) at var(--warp-x, 50%) var(--warp-y, 50%));
+	}
+
+	.star-warp-portal.is-canceling {
+		clip-path: circle(0px at var(--warp-x, 50%) var(--warp-y, 50%));
+		transition: clip-path 0.28s cubic-bezier(0.4, 0, 1, 1);
+	}
+
+	.star-warp-bg {
+		position: absolute;
+		inset: 0;
+		background:
+			radial-gradient(
+				circle at var(--warp-x, 50%) var(--warp-y, 50%),
+				color-mix(in srgb, var(--warp-accent, #ee7c37) 92%, #ffffff 8%) 0%,
+				var(--warp-accent, #ee7c37) 42%,
+				color-mix(in srgb, var(--warp-accent, #ee7c37) 58%, #0b0d17 42%) 100%
+			);
+		transition: transform 0.44s cubic-bezier(0.4, 0, 0.2, 1), filter 0.44s ease;
+	}
+
+	.star-warp-portal.is-warping .star-warp-bg {
+		transform: scale(1.16);
+		filter: brightness(1.18) saturate(1.15);
+	}
+
+	.star-warp-streaks {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.star-warp-streak {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: var(--streak-len, 80px);
+		height: 2px;
+		border-radius: 9999px;
+		background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.9) 100%);
+		transform-origin: left center;
+		transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-offset, 50px)) scaleX(0.2);
+		opacity: 0;
+	}
+
+	.star-warp-portal.is-warping .star-warp-streak {
+		animation: star-warp-shoot 0.42s cubic-bezier(0.12, 0.85, 0.22, 1) var(--streak-delay, 0ms) forwards;
+	}
+
+	@keyframes star-warp-shoot {
+		0% {
+			opacity: 0;
+			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-offset, 50px)) scaleX(0.25);
+		}
+		22% {
+			opacity: 0.95;
+		}
+		100% {
+			opacity: 0;
+			transform: rotate(var(--streak-angle, 0deg)) translateX(min(56vw, 56vh)) scaleX(3.2);
+		}
+	}
+
+	.star-warp-core {
+		position: relative;
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		padding: 1.5rem;
+		max-width: 24rem;
+		opacity: 0;
+		transform: translateY(14px) scale(0.94);
+		transition:
+			opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.14s,
+			transform 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.14s,
+			filter 0.34s ease;
+	}
+
+	.star-warp-portal.is-expanded .star-warp-core {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+
+	.star-warp-portal.is-warping .star-warp-core {
+		opacity: 0;
+		transform: scale(1.26) translateZ(0);
+		filter: blur(8px);
+		transition:
+			opacity 0.34s cubic-bezier(0.4, 0, 1, 1),
+			transform 0.42s cubic-bezier(0.32, 0, 0.2, 1),
+			filter 0.34s ease;
+	}
+
+	.star-warp-portal.is-canceling .star-warp-core {
+		opacity: 0;
+		transform: scale(0.92);
+		transition: opacity 0.15s ease, transform 0.15s ease;
+	}
+
+	.star-warp-avatar-wrap {
+		position: relative;
+		width: 5.5rem;
+		height: 5.5rem;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-bottom: 1.25rem;
+	}
+
+	.star-warp-orbit {
+		position: absolute;
+		inset: 0;
+		border-radius: 9999px;
+		border: 1.5px solid rgba(255, 255, 255, 0.32);
+	}
+
+	.star-warp-orbit-outer {
+		inset: -10px;
+		border-style: dashed;
+		animation: star-warp-spin 10s linear infinite;
+	}
+
+	.star-warp-orbit-inner {
+		inset: -3px;
+		border-color: rgba(255, 255, 255, 0.55);
+		animation: star-warp-pulse 1.8s ease-in-out infinite;
+	}
+
+	@keyframes star-warp-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@keyframes star-warp-pulse {
+		0%,
+		100% {
+			transform: scale(1);
+			opacity: 0.55;
+		}
+		50% {
+			transform: scale(1.08);
+			opacity: 0.95;
+		}
+	}
+
+	.star-warp-avatar {
+		width: 4.5rem;
+		height: 4.5rem;
+		border-radius: 9999px;
+		object-fit: cover;
+		border: 2.5px solid rgba(255, 255, 255, 0.9);
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.26);
+		background: rgba(15, 17, 26, 0.35);
+	}
+
+	.star-warp-kicker {
+		font-family: var(--font-mono, ui-monospace, monospace);
+		font-size: 0.68rem;
+		letter-spacing: 0.22em;
+		text-transform: uppercase;
+		color: rgba(255, 255, 255, 0.78);
+		margin-bottom: 0.35rem;
+	}
+
+	.star-warp-title {
+		font-size: 1.5rem;
+		font-weight: 800;
+		line-height: 1.25;
+		color: #ffffff;
+		text-shadow: 0 2px 16px rgba(0, 0, 0, 0.2);
+	}
+
+	.star-warp-host {
+		margin-top: 0.35rem;
+		font-family: var(--font-mono, ui-monospace, monospace);
+		font-size: 0.8rem;
+		color: rgba(255, 255, 255, 0.85);
+		padding: 0.2rem 0.65rem;
+		border-radius: 9999px;
+		background: rgba(0, 0, 0, 0.18);
+		border: 1px solid rgba(255, 255, 255, 0.2);
+	}
+
+	.star-warp-status {
+		margin-top: 1.35rem;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.8rem;
+		font-weight: 500;
+		color: rgba(255, 255, 255, 0.92);
+	}
+
+	.star-warp-dot {
+		width: 0.48rem;
+		height: 0.48rem;
+		border-radius: 9999px;
+		background: #ffffff;
+		box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+		animation: star-warp-dot-blink 1.1s ease-in-out infinite;
+	}
+
+	@keyframes star-warp-dot-blink {
+		0%,
+		100% {
+			opacity: 0.35;
+			transform: scale(0.8);
+		}
+		50% {
+			opacity: 1;
+			transform: scale(1.15);
+		}
+	}
+
+	.star-warp-actions {
+		position: fixed;
+		bottom: max(1.75rem, env(safe-area-inset-bottom, 0px));
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 3;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.65rem;
+		opacity: 0;
+		transition: opacity 0.28s ease 0.22s;
+	}
+
+	.star-warp-portal.is-expanded .star-warp-actions {
+		opacity: 1;
+	}
+
+	.star-warp-action-btn {
+		padding: 0.45rem 0.95rem;
+		border-radius: 9999px;
+		font-size: 0.78rem;
+		font-weight: 600;
+		color: rgba(255, 255, 255, 0.92);
+		background: rgba(0, 0, 0, 0.22);
+		border: 1px solid rgba(255, 255, 255, 0.26);
+		backdrop-filter: blur(8px);
+		cursor: pointer;
+		transition:
+			background-color 0.16s ease,
+			transform 0.16s ease;
+	}
+
+	.star-warp-action-btn:hover {
+		background: rgba(0, 0, 0, 0.34);
+		transform: translateY(-1px);
+	}
+
+	.star-warp-action-primary {
+		background: rgba(255, 255, 255, 0.2);
+		border-color: rgba(255, 255, 255, 0.45);
+	}
+
+	.star-warp-action-primary:hover {
+		background: rgba(255, 255, 255, 0.3);
+	}
+
+	.star-warp-flash {
+		position: absolute;
+		inset: 0;
+		z-index: 4;
+		pointer-events: none;
+		background: radial-gradient(circle at 50% 50%, #ffffff 0%, rgba(255, 255, 255, 0.92) 100%);
+		opacity: 0;
+		transition: opacity 0.24s ease-in 0.16s;
+	}
+
+	.star-warp-portal.is-warping .star-warp-flash {
+		opacity: 1;
 	}
 </style>
