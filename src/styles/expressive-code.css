@@ -33,11 +33,12 @@
 		box-shadow: none !important;
 		border: 1px solid var(--border) !important;
 		border-radius: 0.75rem !important;
-		overflow: hidden;
+		overflow: hidden !important;
 		background: var(--codeblock-bg) !important;
 	}
 
-	/* Hide the redundant empty macOS-dots terminal titlebar when there is no title */
+	/* Hide the redundant empty header / macOS-dots terminal titlebar when there is no title */
+	.frame .header:empty,
 	.frame.is-terminal .header:has(.title:empty),
 	.frame.is-terminal:not(.has-title) .header {
 		display: none !important;
@@ -57,7 +58,7 @@
 	}
 
 	.frame pre {
-		background: var(--codeblock-bg) !important;
+		background: transparent !important;
 		border: 0 !important;
 		border-radius: 0 !important;
 		padding-block: 0.95rem !important;

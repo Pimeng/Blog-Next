@@ -364,7 +364,7 @@ body {
 	}
 	to {
 		opacity: 1;
-		transform: translateY(0);
+		transform: none;
 	}
 }
 
@@ -391,7 +391,7 @@ body {
 }
 
 .tea-reveal {
-	animation: teaPaneIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: teaPaneIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .tea-card-enter {
