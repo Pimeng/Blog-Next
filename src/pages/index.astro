@@ -9,7 +9,7 @@ import { url } from "@/utils/url-utils";
 
 const allBlogPosts = await getSortedPosts();
 const categories = await getCategoryList();
-const INITIAL_BATCH = 6;
+const INITIAL_BATCH = 12;
 ---
 
 <MainGridLayout>
@@ -173,22 +173,24 @@ const INITIAL_BATCH = 6;
 			</div>
 		</section>
 
-		<!-- Infinite Scroll Post Stream -->
-		<section
-			id="tea-post-stream"
-			data-batch-size={INITIAL_BATCH}
-			class="space-y-3.5"
-		>
-			{
-				allBlogPosts.map((entry, idx) => (
-					<PostCard
-						entry={entry}
-						index={idx}
-						initialHidden={idx >= INITIAL_BATCH}
-					/>
-				))
-			}
-		</section>
+		<!-- Infinite Scroll Post Stream (Container-Query Responsive: 1 / 2 / 3 cols) -->
+		<div class="tea-stream-host">
+			<section
+				id="tea-post-stream"
+				data-batch-size={INITIAL_BATCH}
+				class="tea-post-stream"
+			>
+				{
+					allBlogPosts.map((entry, idx) => (
+						<PostCard
+							entry={entry}
+							index={idx}
+							initialHidden={idx >= INITIAL_BATCH}
+						/>
+					))
+				}
+			</section>
+		</div>
 
 		<!-- Infinite Scroll Sentinel & End Indicator -->
 		<div
@@ -201,6 +203,31 @@ const INITIAL_BATCH = 6;
 </MainGridLayout>
 
 <style>
+	.tea-stream-host {
+		container-type: inline-size;
+		container-name: post-stream;
+	}
+
+	.tea-post-stream {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.875rem;
+	}
+
+	@container post-stream (min-width: 620px) {
+		.tea-post-stream {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 1rem;
+		}
+	}
+
+	@container post-stream (min-width: 920px) {
+		.tea-post-stream {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 1rem;
+		}
+	}
+
 	.tea-sort-opt {
 		color: var(--ink-secondary);
 	}

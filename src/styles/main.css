@@ -303,8 +303,20 @@ body {
 
 @media (min-width: 1840px) {
 	.tea-shell {
-		max-width: 1720px;
+		max-width: 1760px;
 		padding-inline: 2.5rem;
+	}
+}
+
+@media (min-width: 1920px) {
+	.tea-shell {
+		max-width: 1880px;
+	}
+}
+
+@media (min-width: 2240px) {
+	.tea-shell {
+		max-width: 2080px;
 	}
 }
 

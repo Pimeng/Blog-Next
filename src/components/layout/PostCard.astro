@@ -56,20 +56,18 @@ const categoryTone = getCategoryTone(entry.data.category);
 	data-post-path={postUrl}
 	style={`--stagger: ${Math.min(index, 6)};`}
 	class:list={[
-		"tea-post-card tea-card group relative overflow-hidden",
+		"tea-post-card tea-card group relative overflow-hidden h-full",
 		initialHidden ? "hidden" : "tea-card-enter",
 	]}
 >
 	<div
 		class:list={[
-			"grid items-stretch",
-			hasCover
-				? "sm:grid-cols-[minmax(0,1fr)_236px] 2xl:grid-cols-[minmax(0,1fr)_268px]"
-				: "grid-cols-1",
+			"tea-post-card-inner h-full grid items-stretch",
+			hasCover ? "has-cover sm:grid-cols-[minmax(0,1fr)_220px]" : "grid-cols-1",
 		]}
 	>
 		<!-- Text Content Column -->
-		<div class="min-w-0 p-5 sm:p-5.5 flex flex-col justify-between gap-3 relative z-10">
+		<div class="tea-post-card-body min-w-0 p-4.5 sm:p-5 flex flex-col justify-between gap-2.5 relative z-10">
 			<div class="space-y-2">
 				<!-- Top Metadata Strip -->
 				<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-muted)]">
@@ -118,7 +116,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 				</div>
 
 				<!-- Title -->
-				<h2 class="text-[1.14rem] sm:text-[1.22rem] font-bold leading-snug tracking-tight text-[var(--ink)]">
+				<h2 class="tea-post-card-title text-[1.12rem] sm:text-[1.18rem] font-bold leading-snug tracking-tight text-[var(--ink)] line-clamp-2">
 					<a
 						href={postUrl}
 						class="group-hover:text-[var(--accent)] transition-colors"
@@ -173,7 +171,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 			</div>
 		</div>
 
-		<!-- Seamless Full-Bleed Right Cover (Zero Left Border Seam) -->
+		<!-- Seamless Full-Bleed Cover (Right side in single-column; Compact top banner in 2/3-column grid) -->
 		{
 			hasCover && (
 				<a
@@ -187,13 +185,18 @@ const categoryTone = getCategoryTone(entry.data.category);
 						alt={entry.data.title}
 						class="w-full h-full transition-transform duration-500 ease-out group-hover:scale-[1.04]"
 						preview={true}
-						loading={index < 2 && !initialHidden ? "eager" : "lazy"}
+						loading={index < 6 && !initialHidden ? "eager" : "lazy"}
 						apiUrls={apiUrls}
 					/>
-					<!-- Smooth multi-stop horizontal feather from card surface into cover -->
+					<!-- Smooth multi-stop horizontal feather (single-column right cover) -->
 					<div
 						aria-hidden="true"
 						class="tea-cover-fade hidden sm:block pointer-events-none absolute inset-y-0 left-0 w-20"
+					/>
+					<!-- Smooth multi-stop vertical feather (multi-column top cover) -->
+					<div
+						aria-hidden="true"
+						class="tea-cover-fade-bottom hidden pointer-events-none absolute inset-x-0 bottom-0 h-12"
 					/>
 				</a>
 			)
@@ -223,5 +226,61 @@ const categoryTone = getCategoryTone(entry.data.category);
 			color-mix(in srgb, var(--surface) 38%, transparent) 68%,
 			transparent 100%
 		);
+	}
+
+	.tea-cover-fade-bottom {
+		background: linear-gradient(
+			to top,
+			var(--surface) 0%,
+			color-mix(in srgb, var(--surface) 82%, transparent) 32%,
+			color-mix(in srgb, var(--surface) 34%, transparent) 68%,
+			transparent 100%
+		);
+	}
+
+	/* Container-query driven switch to compact vertical card when stream is 2+ columns */
+	@container post-stream (min-width: 620px) {
+		.tea-post-card-inner.has-cover {
+			display: flex;
+			flex-direction: column;
+		}
+
+		.tea-post-card-inner.has-cover .tea-cover-wrap {
+			order: -1;
+			aspect-ratio: auto;
+			height: 188px;
+			border-top: 0;
+		}
+
+		.tea-post-card-inner.has-cover .tea-cover-fade {
+			display: none;
+		}
+
+		.tea-post-card-inner.has-cover .tea-cover-fade-bottom {
+			display: block;
+		}
+
+		.tea-post-card-body {
+			flex: 1 1 auto;
+			padding: 1rem 1.125rem 1.1rem;
+		}
+
+		.tea-post-card-title {
+			font-size: 1.06rem;
+		}
+	}
+
+	@container post-stream (min-width: 920px) {
+		.tea-post-card-inner.has-cover .tea-cover-wrap {
+			height: 176px;
+		}
+
+		.tea-post-card-body {
+			padding: 0.9rem 1rem 1rem;
+		}
+
+		.tea-post-card-title {
+			font-size: 1.02rem;
+		}
 	}
 </style>
