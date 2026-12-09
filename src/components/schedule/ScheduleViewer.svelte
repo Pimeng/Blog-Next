@@ -1,755 +1,783 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+	import { onDestroy, onMount } from "svelte";
 
-  interface TimeSlot {
-    node: number;
-    startTime: string;
-    endTime: string;
-    timeTable: number;
-  }
+	interface TimeSlot {
+		node: number;
+		startTime: string;
+		endTime: string;
+		timeTable: number;
+	}
 
-  interface CourseSource {
-    id: number;
-    courseName: string;
-    color: string;
-    credit: number;
-    note: string;
-    tableId: number;
-  }
+	interface CourseSource {
+		id: number;
+		courseName: string;
+		color: string;
+		credit: number;
+		note: string;
+		tableId: number;
+	}
 
-  interface ScheduleItem {
-    id: number;
-    day: number;
-    startWeek: number;
-    endWeek: number;
-    startNode: number;
-    step: number;
-    room: string;
-    teacher: string;
-    type: number;
-    tableId: number;
-    level: number;
-    ownTime: boolean;
-    startTime: string;
-    endTime: string;
-  }
+	interface ScheduleItem {
+		id: number;
+		day: number;
+		startWeek: number;
+		endWeek: number;
+		startNode: number;
+		step: number;
+		room: string;
+		teacher: string;
+		type: number;
+		tableId: number;
+		level: number;
+		ownTime: boolean;
+		startTime: string;
+		endTime: string;
+	}
 
-  interface ScheduleConfig {
-    startDate: string;
-    maxWeek: number;
-    nodes: number;
-    showSat: boolean;
-    showSun: boolean;
-    tableName: string;
-  }
+	interface ScheduleConfig {
+		startDate: string;
+		maxWeek: number;
+		nodes: number;
+		showSat: boolean;
+		showSun: boolean;
+		tableName: string;
+	}
 
-  interface ScheduleData {
-    config: ScheduleConfig;
-    timeSlots: TimeSlot[];
-    sources: CourseSource[];
-    schedules: ScheduleItem[];
-  }
+	interface ScheduleData {
+		config: ScheduleConfig;
+		timeSlots: TimeSlot[];
+		sources: CourseSource[];
+		schedules: ScheduleItem[];
+	}
 
-  interface CourseWithStatus {
-    course: CourseSource;
-    schedule: ScheduleItem;
-    timeRange: string;
-    isCurrent: boolean;
-    progress: number;
-    isCompleted: boolean;
-    startMinutes: number;
-    endMinutes: number;
-  }
+	interface CourseWithStatus {
+		course: CourseSource;
+		schedule: ScheduleItem;
+		timeRange: string;
+		startStr: string;
+		endStr: string;
+		isCurrent: boolean;
+		progress: number;
+		isCompleted: boolean;
+		startMinutes: number;
+		endMinutes: number;
+	}
 
-  interface FullCourseEntry {
-    course: CourseSource;
-    schedule: ScheduleItem;
-    timeRange: string;
-    startMinutes: number;
-    endMinutes: number;
-  }
+	interface DayGroup {
+		day: number;
+		dayName: string;
+		isToday: boolean;
+		courses: CourseWithStatus[];
+	}
 
-  interface FullScheduleGroup {
-    timeRange: string;
-    startMinutes: number;
-    courses: FullCourseEntry[];
-  }
+	interface FullDayGroup {
+		day: number;
+		dayName: string;
+		isToday: boolean;
+		entries: Array<{
+			course: CourseSource;
+			schedule: ScheduleItem;
+			timeRange: string;
+			startStr: string;
+			endStr: string;
+			startMinutes: number;
+			endMinutes: number;
+		}>;
+	}
 
-  const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+	const DAY_NAMES = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
-  // 解析课程名称，提取括号内的标记
-  function parseCourseName(name: string): { mainName: string; badges: string[] } {
-    const badges: string[] = [];
-    // 匹配中文括号（）或英文括号 ()
-    const badgePattern = /[（(]([^）)]+)[）)]/g;
-    let match;
-    
-    while ((match = badgePattern.exec(name)) !== null) {
-      badges.push(match[1]);
-    }
-    
-    // 移除所有括号内容得到主名称
-    const mainName = name.replace(/[（(][^）)]+[）)]/g, '').trim();
-    
-    return { mainName, badges };
-  }
+	function parseCourseName(name: string): { mainName: string; badges: string[] } {
+		const badges: string[] = [];
+		const badgePattern = /[（(]([^）)]+)[）)]/g;
+		let match: RegExpExecArray | null;
+		while ((match = badgePattern.exec(name)) !== null) {
+			badges.push(match[1]);
+		}
+		const mainName = name.replace(/[（(][^）)]+[）)]/g, "").trim() || name;
+		return { mainName, badges };
+	}
 
-  let scheduleData: ScheduleData | null = null;
-  let viewMode: 'today' | 'week' | 'full' = 'today';
-  let currentWeek = 1;
-  let currentDay = 1;
-  let semesterStart: Date;
-  let loading = true;
-  let updateInterval: ReturnType<typeof setInterval>;
-  let showCompletedCourses = false; // 是否显示已过时间的课程
-  let currentTimeMinutes = 0;
-  let prefersReducedMotion = false;
+	let scheduleData: ScheduleData | null = null;
+	let viewMode: "today" | "week" | "full" = "today";
+	let currentWeek = 1;
+	let currentDay = 1;
+	let loading = true;
+	let updateInterval: ReturnType<typeof setInterval>;
+	let showCompletedCourses = false;
+	let weekEmptyOpen = false;
+	let fullEmptyOpen = false;
+	let currentTimeMinutes = 0;
+	let prefersReducedMotion = false;
 
-  // 计算当前是第几周第几天
-  function calculateCurrentWeekAndDay() {
-    if (!scheduleData) return;
-    
-    const now = new Date();
-    semesterStart = new Date(scheduleData.config.startDate.replace(/-/g, '/'));
-    const diffTime = now.getTime() - semesterStart.getTime();
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-    
-    // 计算当前周 (从1开始)
-    currentWeek = Math.floor(diffDays / 7) + 1;
-    if (currentWeek < 1) currentWeek = 1;
-    if (currentWeek > scheduleData.config.maxWeek) currentWeek = scheduleData.config.maxWeek;
-    
-    // 计算当前是周几 (1-7, 周一是1)
-    currentDay = (now.getDay() + 6) % 7 + 1;
-    
-    // 更新当前时间（分钟）
-    currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
-  }
+	function calculateCurrentWeekAndDay() {
+		if (!scheduleData) return;
+		const now = new Date();
+		const semesterStart = new Date(
+			scheduleData.config.startDate.replace(/-/g, "/"),
+		);
+		const diffTime = now.getTime() - semesterStart.getTime();
+		const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
-  // 获取时间槽信息
-  function getTimeSlot(node: number): TimeSlot | undefined {
-    return scheduleData?.timeSlots.find(t => t.node === node);
-  }
+		currentWeek = Math.floor(diffDays / 7) + 1;
+		if (currentWeek < 1) currentWeek = 1;
+		if (currentWeek > scheduleData.config.maxWeek) {
+			currentWeek = scheduleData.config.maxWeek;
+		}
+		currentDay = ((now.getDay() + 6) % 7) + 1;
+		currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
+	}
 
-  // 格式化时间范围
-  function formatTimeRange(schedule: ScheduleItem): string {
-    // 如果有自定义时间 (ownTime=true)，直接使用 startTime 和 endTime
-    if (schedule.ownTime && schedule.startTime && schedule.endTime) {
-      return `${schedule.startTime}-${schedule.endTime}`;
-    }
-    // 否则通过 node 查时间表
-    const startSlot = getTimeSlot(schedule.startNode);
-    const endSlot = getTimeSlot(schedule.startNode + schedule.step - 1);
-    if (!startSlot || !endSlot) return '';
-    return `${startSlot.startTime}-${endSlot.endTime}`;
-  }
+	function getTimeSlot(node: number): TimeSlot | undefined {
+		return scheduleData?.timeSlots.find((t) => t.node === node);
+	}
 
-  // 获取课程的开始和结束时间（分钟）
-  function getCourseTimeRange(schedule: ScheduleItem): { start: number; end: number } {
-    if (schedule.ownTime && schedule.startTime && schedule.endTime) {
-      const [startHour, startMin] = schedule.startTime.split(':').map(Number);
-      const [endHour, endMin] = schedule.endTime.split(':').map(Number);
+	function getTimeStrings(schedule: ScheduleItem): {
+		startStr: string;
+		endStr: string;
+		timeRange: string;
+		start: number;
+		end: number;
+	} {
+		if (schedule.ownTime && schedule.startTime && schedule.endTime) {
+			const [sh, sm] = schedule.startTime.split(":").map(Number);
+			const [eh, em] = schedule.endTime.split(":").map(Number);
+			return {
+				startStr: schedule.startTime,
+				endStr: schedule.endTime,
+				timeRange: `${schedule.startTime}-${schedule.endTime}`,
+				start: sh * 60 + sm,
+				end: eh * 60 + em,
+			};
+		}
+		const startSlot = getTimeSlot(schedule.startNode);
+		const endSlot = getTimeSlot(schedule.startNode + schedule.step - 1);
+		if (!startSlot || !endSlot) {
+			return { startStr: "", endStr: "", timeRange: "", start: 0, end: 0 };
+		}
+		const [sh, sm] = startSlot.startTime.split(":").map(Number);
+		const [eh, em] = endSlot.endTime.split(":").map(Number);
+		return {
+			startStr: startSlot.startTime,
+			endStr: endSlot.endTime,
+			timeRange: `${startSlot.startTime}-${endSlot.endTime}`,
+			start: sh * 60 + sm,
+			end: eh * 60 + em,
+		};
+	}
 
-      return {
-        start: startHour * 60 + startMin,
-        end: endHour * 60 + endMin
-      };
-    }
+	function getTodayCoursesWithStatus(): CourseWithStatus[] {
+		if (!scheduleData) return [];
+		const result: CourseWithStatus[] = [];
 
-    const startSlot = getTimeSlot(schedule.startNode);
-    const endSlot = getTimeSlot(schedule.startNode + schedule.step - 1);
-    
-    if (!startSlot || !endSlot) return { start: 0, end: 0 };
-    
-    const [startHour, startMin] = startSlot.startTime.split(':').map(Number);
-    const [endHour, endMin] = endSlot.endTime.split(':').map(Number);
-    
-    return {
-      start: startHour * 60 + startMin,
-      end: endHour * 60 + endMin
-    };
-  }
+		scheduleData.schedules.forEach((schedule) => {
+			if (schedule.day !== currentDay) return;
+			if (currentWeek < schedule.startWeek || currentWeek > schedule.endWeek)
+				return;
 
-  // 获取今日课程（带状态）
-  function getTodayCoursesWithStatus(): CourseWithStatus[] {
-    if (!scheduleData) return [];
-    
-    const result: CourseWithStatus[] = [];
-    
-    scheduleData.schedules.forEach(schedule => {
-      // 检查是否在今天
-      if (schedule.day !== currentDay) return;
-      // 检查是否在本周
-      if (currentWeek < schedule.startWeek || currentWeek > schedule.endWeek) return;
-      
-      const course = scheduleData!.sources.find(c => c.id === schedule.id);
-      if (course) {
-        const timeRange = formatTimeRange(schedule);
-        const { start, end } = getCourseTimeRange(schedule);
-        
-        const isCurrent = currentTimeMinutes >= start && currentTimeMinutes < end;
-        const isCompleted = currentTimeMinutes >= end;
-        
-        let progress = 0;
-        if (isCurrent) {
-          const totalDuration = end - start;
-          const elapsed = currentTimeMinutes - start;
-          progress = Math.round((elapsed / totalDuration) * 100);
-        } else if (isCompleted) {
-          progress = 100;
-        }
-        
-        result.push({
-          course,
-          schedule,
-          timeRange,
-          isCurrent,
-          progress,
-          isCompleted,
-          startMinutes: start,
-          endMinutes: end
-        });
-      }
-    });
-    
-    // 按开始节次排序
-    result.sort((a, b) => a.schedule.startNode - b.schedule.startNode);
-    
-    return result;
-  }
+			const course = scheduleData!.sources.find((c) => c.id === schedule.id);
+			if (!course) return;
 
-  // 获取今日课程（过滤后的）
-  function getTodayCourses(): CourseWithStatus[] {
-    const courses = getTodayCoursesWithStatus();
-    
-    if (showCompletedCourses) {
-      return courses;
-    }
-    
-    // 隐藏已过时间的课程
-    return courses.filter(c => !c.isCompleted);
-  }
+			const { startStr, endStr, timeRange, start, end } = getTimeStrings(schedule);
+			const isCurrent = currentTimeMinutes >= start && currentTimeMinutes < end;
+			const isCompleted = currentTimeMinutes >= end;
+			const progress = isCurrent
+				? Math.round(
+						((currentTimeMinutes - start) / Math.max(1, end - start)) * 100,
+					)
+				: isCompleted
+					? 100
+					: 0;
 
-  // 获取本周课程
-  function getWeekCourses(): Array<{ day: number; dayName: string; isToday: boolean; courses: Array<{ course: CourseSource; schedule: ScheduleItem; timeRange: string; isCurrent: boolean; progress: number; isCompleted: boolean }> }> {
-    if (!scheduleData) return [];
-    
-    const weekDays: Array<{ day: number; dayName: string; isToday: boolean; courses: Array<{ course: CourseSource; schedule: ScheduleItem; timeRange: string; isCurrent: boolean; progress: number; isCompleted: boolean }> }> = [];
-    
-    for (let day = 1; day <= 7; day++) {
-      const dayCourses: Array<{ course: CourseSource; schedule: ScheduleItem; timeRange: string; isCurrent: boolean; progress: number; isCompleted: boolean }> = [];
-      
-      scheduleData.schedules.forEach(schedule => {
-        if (schedule.day !== day) return;
-        if (currentWeek < schedule.startWeek || currentWeek > schedule.endWeek) return;
-        
-        const course = scheduleData!.sources.find(c => c.id === schedule.id);
-        if (course) {
-          const timeRange = formatTimeRange(schedule);
-          const { start, end } = getCourseTimeRange(schedule);
-          
-          const isToday = day === currentDay;
-          const isCurrent = isToday && currentTimeMinutes >= start && currentTimeMinutes < end;
-          const isCompleted = isToday && currentTimeMinutes >= end;
-          
-          let progress = 0;
-          if (isCurrent) {
-            const totalDuration = end - start;
-            const elapsed = currentTimeMinutes - start;
-            progress = Math.round((elapsed / totalDuration) * 100);
-          } else if (isCompleted) {
-            progress = 100;
-          }
-          
-          dayCourses.push({
-            course,
-            schedule,
-            timeRange,
-            isCurrent,
-            progress,
-            isCompleted
-          });
-        }
-      });
-      
-      // 按开始节次排序
-      dayCourses.sort((a, b) => a.schedule.startNode - b.schedule.startNode);
-      
-      // “隐藏已上”仅属于今日视图，本周视图始终展示完整课程。
-      weekDays.push({
-        day,
-        dayName: DAY_NAMES[day - 1],
-        isToday: day === currentDay,
-        courses: dayCourses
-      });
-    }
-    
-    return weekDays;
-  }
+			result.push({
+				course,
+				schedule,
+				timeRange,
+				startStr,
+				endStr,
+				isCurrent,
+				progress,
+				isCompleted,
+				startMinutes: start,
+				endMinutes: end,
+			});
+		});
 
-  function formatWeekRange(schedule: ScheduleItem): string {
-    return schedule.startWeek === schedule.endWeek
-      ? `第 ${schedule.startWeek} 周`
-      : `第 ${schedule.startWeek}-${schedule.endWeek} 周`;
-  }
+		result.sort((a, b) => a.startMinutes - b.startMinutes);
+		return result;
+	}
 
-  // 获取整个学期的课程，按时间、星期和周次整理。
-  function getFullScheduleByTime(): FullScheduleGroup[] {
-    if (!scheduleData) return [];
+	function getWeekCourses(): DayGroup[] {
+		if (!scheduleData) return [];
+		const weekDays: DayGroup[] = [];
 
-    const entries: FullCourseEntry[] = [];
+		for (let day = 1; day <= 7; day++) {
+			const dayCourses: CourseWithStatus[] = [];
+			scheduleData.schedules.forEach((schedule) => {
+				if (schedule.day !== day) return;
+				if (currentWeek < schedule.startWeek || currentWeek > schedule.endWeek)
+					return;
 
-    scheduleData.schedules.forEach(schedule => {
-      const course = scheduleData!.sources.find(source => source.id === schedule.id);
-      if (!course) return;
+				const course = scheduleData!.sources.find((c) => c.id === schedule.id);
+				if (!course) return;
 
-      const { start, end } = getCourseTimeRange(schedule);
-      entries.push({
-        course,
-        schedule,
-        timeRange: formatTimeRange(schedule),
-        startMinutes: start,
-        endMinutes: end
-      });
-    });
+				const { startStr, endStr, timeRange, start, end } =
+					getTimeStrings(schedule);
+				const isToday = day === currentDay;
+				const isCurrent =
+					isToday && currentTimeMinutes >= start && currentTimeMinutes < end;
+				const isCompleted = isToday && currentTimeMinutes >= end;
+				const progress = isCurrent
+					? Math.round(
+							((currentTimeMinutes - start) / Math.max(1, end - start)) * 100,
+						)
+					: isCompleted
+						? 100
+						: 0;
 
-    entries.sort((a, b) =>
-      a.startMinutes - b.startMinutes ||
-      a.endMinutes - b.endMinutes ||
-      a.schedule.day - b.schedule.day ||
-      a.schedule.startWeek - b.schedule.startWeek
-    );
+				dayCourses.push({
+					course,
+					schedule,
+					timeRange,
+					startStr,
+					endStr,
+					isCurrent,
+					progress,
+					isCompleted,
+					startMinutes: start,
+					endMinutes: end,
+				});
+			});
 
-    const groups = new Map<string, FullScheduleGroup>();
-    entries.forEach(entry => {
-      const key = `${entry.startMinutes}-${entry.endMinutes}`;
-      const group = groups.get(key);
+			dayCourses.sort((a, b) => a.startMinutes - b.startMinutes);
+			weekDays.push({
+				day,
+				dayName: DAY_NAMES[day - 1],
+				isToday: day === currentDay,
+				courses: dayCourses,
+			});
+		}
 
-      if (group) {
-        group.courses.push(entry);
-      } else {
-        groups.set(key, {
-          timeRange: entry.timeRange,
-          startMinutes: entry.startMinutes,
-          courses: [entry]
-        });
-      }
-    });
+		return weekDays;
+	}
 
-    return Array.from(groups.values());
-  }
+	function formatWeekRange(schedule: ScheduleItem): string {
+		return schedule.startWeek === schedule.endWeek
+			? `第 ${schedule.startWeek} 周`
+			: `第 ${schedule.startWeek}-${schedule.endWeek} 周`;
+	}
 
-  // 更新时间
-  function updateTime() {
-    calculateCurrentWeekAndDay();
-  }
+	function getFullScheduleByDay(): FullDayGroup[] {
+		if (!scheduleData) return [];
+		const groups: FullDayGroup[] = [];
 
-  // 加载数据
-  async function loadScheduleData() {
-    try {
-      const [configRes, timeRes, sourcesRes, mainRes] = await Promise.all([
-        fetch('/schedule/schedule_config.json'),
-        fetch('/schedule/schedule_time.json'),
-        fetch('/schedule/schedule_sources.json'),
-        fetch('/schedule/schedule_main.json')
-      ]);
+		for (let day = 1; day <= 7; day++) {
+			const entries: FullDayGroup["entries"] = [];
+			scheduleData.schedules.forEach((schedule) => {
+				if (schedule.day !== day) return;
+				const course = scheduleData!.sources.find((s) => s.id === schedule.id);
+				if (!course) return;
+				const { startStr, endStr, timeRange, start, end } =
+					getTimeStrings(schedule);
+				entries.push({
+					course,
+					schedule,
+					timeRange,
+					startStr,
+					endStr,
+					startMinutes: start,
+					endMinutes: end,
+				});
+			});
 
-      const [config, timeSlots, sources, schedules] = await Promise.all([
-        configRes.json(),
-        timeRes.json(),
-        sourcesRes.json(),
-        mainRes.json()
-      ]);
+			entries.sort(
+				(a, b) =>
+					a.startMinutes - b.startMinutes ||
+					a.schedule.startWeek - b.schedule.startWeek,
+			);
 
-      scheduleData = {
-        config,
-        timeSlots,
-        sources,
-        schedules
-      };
+			groups.push({
+				day,
+				dayName: DAY_NAMES[day - 1],
+				isToday: day === currentDay,
+				entries,
+			});
+		}
 
-      calculateCurrentWeekAndDay();
-      
-      // 每分钟更新一次当前时间状态
-      updateInterval = setInterval(() => {
-        updateTime();
-      }, 60000);
-    } catch (error) {
-      console.error('Failed to load schedule data:', error);
-    } finally {
-      loading = false;
-    }
-  }
+		return groups;
+	}
 
-  onMount(() => {
-    loadScheduleData();
+	async function loadScheduleData() {
+		const cached = (window as any).__teaScheduleCache as
+			| ScheduleData
+			| undefined;
+		if (cached) {
+			scheduleData = cached;
+			calculateCurrentWeekAndDay();
+			updateInterval = setInterval(calculateCurrentWeekAndDay, 60000);
+			loading = false;
+			return;
+		}
 
-    const reducedMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const syncReducedMotion = () => {
-      prefersReducedMotion = reducedMotionMedia.matches;
-    };
+		try {
+			const [configRes, timeRes, sourcesRes, mainRes] = await Promise.all([
+				fetch("/schedule/schedule_config.json"),
+				fetch("/schedule/schedule_time.json"),
+				fetch("/schedule/schedule_sources.json"),
+				fetch("/schedule/schedule_main.json"),
+			]);
 
-    syncReducedMotion();
-    reducedMotionMedia.addEventListener('change', syncReducedMotion);
+			const [config, timeSlots, sources, schedules] = await Promise.all([
+				configRes.json(),
+				timeRes.json(),
+				sourcesRes.json(),
+				mainRes.json(),
+			]);
 
-    return () => {
-      reducedMotionMedia.removeEventListener('change', syncReducedMotion);
-    };
-  });
+			scheduleData = { config, timeSlots, sources, schedules };
+			(window as any).__teaScheduleCache = scheduleData;
+			calculateCurrentWeekAndDay();
+			updateInterval = setInterval(calculateCurrentWeekAndDay, 60000);
+		} catch (error) {
+			console.error("Failed to load schedule data:", error);
+		} finally {
+			loading = false;
+		}
+	}
 
-  onDestroy(() => {
-    if (updateInterval) {
-      clearInterval(updateInterval);
-    }
-  });
+	onMount(() => {
+		loadScheduleData();
+		const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const sync = () => {
+			prefersReducedMotion = mql.matches;
+		};
+		sync();
+		mql.addEventListener("change", sync);
+		return () => mql.removeEventListener("change", sync);
+	});
+
+	onDestroy(() => {
+		if (updateInterval) clearInterval(updateInterval);
+	});
+
+	$: todayAll =
+		scheduleData && (currentTimeMinutes, currentWeek, currentDay, true)
+			? getTodayCoursesWithStatus()
+			: [];
+	$: todayCourses = showCompletedCourses
+		? todayAll
+		: todayAll.filter((c) => !c.isCompleted);
+	$: weekDays =
+		scheduleData && (currentTimeMinutes, currentWeek, currentDay, true)
+			? getWeekCourses()
+			: [];
+	$: weekActiveDays = weekDays.filter((d) => d.courses.length > 0);
+	$: weekEmptyDays = weekDays.filter((d) => d.courses.length === 0);
+	$: fullDays = scheduleData ? getFullScheduleByDay() : [];
+	$: fullActiveDays = fullDays.filter((d) => d.entries.length > 0);
+	$: fullEmptyDays = fullDays.filter((d) => d.entries.length === 0);
 </script>
 
-<div class="schedule-viewer">
-  <!-- 头部信息 -->
-  <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-6">
-    <div class="min-w-0">
-      <h1 class="text-xl sm:text-2xl font-bold text-neutral-900 dark:text-neutral-100 mb-1">
-        皮梦的课程表
-      </h1>
-      <p class="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
-        第 {currentWeek} 周 · {DAY_NAMES[currentDay - 1]}
-        {#if scheduleData}
-          <span class="ml-1 sm:ml-2 text-xs opacity-75">({scheduleData.config.tableName})</span>
-        {/if}
-      </p>
-    </div>
-    
-    <!-- 右侧控制区：开关 + 切换按钮 -->
-    <div class="flex items-center justify-between sm:justify-end gap-2 flex-shrink-0">
-      <!-- 显示已完成课程开关 - 仅在今日视图显示 -->
-      {#if viewMode === 'today'}
-        <button 
-          class="flex items-center gap-1.5 px-2 sm:px-4 py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-medium transition-all border"
-          class:border-primary={showCompletedCourses}
-          class:bg-primary={showCompletedCourses}
-          class:text-white={showCompletedCourses}
-          class:border-neutral-200={!showCompletedCourses}
-          class:dark:border-neutral-700={!showCompletedCourses}
-          class:bg-neutral-100={!showCompletedCourses}
-          class:dark:bg-neutral-800={!showCompletedCourses}
-          class:text-neutral-600={!showCompletedCourses}
-          class:dark:text-neutral-400={!showCompletedCourses}
-          on:click={() => showCompletedCourses = !showCompletedCourses}
-          title={showCompletedCourses ? '隐藏已上课程' : '显示已上课程'}
-        >
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            {#if showCompletedCourses}
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            {:else}
-              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-              <line x1="1" y1="1" x2="23" y2="23"></line>
-            {/if}
-          </svg>
-          <span class="hidden sm:inline">{showCompletedCourses ? '显示已上' : '隐藏已上'}</span>
-        </button>
-      {/if}
-      
-      <!-- 今日/本周/完整课表切换按钮 -->
-      <div class="view-switch relative grid grid-cols-3 bg-neutral-100 dark:bg-neutral-800 rounded-lg p-1">
-        <span
-          class="schedule-view-switch-indicator absolute bg-white dark:bg-neutral-700 rounded-md shadow-sm"
-          style:inset-block="0.25rem"
-          style:left="0.25rem"
-          style:width="calc((100% - 0.5rem) / 3)"
-          style:transform={viewMode === 'today' ? 'translateX(0)' : viewMode === 'week' ? 'translateX(100%)' : 'translateX(200%)'}
-          style:transition={prefersReducedMotion ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'}
-          aria-hidden="true"
-        ></span>
-        <button 
-          type="button"
-          class="schedule-view-switch-button relative z-10 px-2 sm:px-4 py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-medium"
-          style:transition={prefersReducedMotion ? 'none' : 'color 180ms ease'}
-          class:text-primary={viewMode === 'today'}
-          class:text-neutral-600={viewMode !== 'today'}
-          class:dark:text-neutral-400={viewMode !== 'today'}
-          aria-pressed={viewMode === 'today'}
-          on:click={() => viewMode = 'today'}
-        >
-          今日
-        </button>
-        <button 
-          type="button"
-          class="schedule-view-switch-button relative z-10 px-2 sm:px-4 py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-medium"
-          style:transition={prefersReducedMotion ? 'none' : 'color 180ms ease'}
-          class:text-primary={viewMode === 'week'}
-          class:text-neutral-600={viewMode !== 'week'}
-          class:dark:text-neutral-400={viewMode !== 'week'}
-          aria-pressed={viewMode === 'week'}
-          on:click={() => viewMode = 'week'}
-        >
-          本周
-        </button>
-        <button
-          type="button"
-          class="schedule-view-switch-button relative z-10 px-2 sm:px-4 py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-medium"
-          style:transition={prefersReducedMotion ? 'none' : 'color 180ms ease'}
-          class:text-primary={viewMode === 'full'}
-          class:text-neutral-600={viewMode !== 'full'}
-          class:dark:text-neutral-400={viewMode !== 'full'}
-          aria-pressed={viewMode === 'full'}
-          on:click={() => viewMode = 'full'}
-        >
-          完整课表
-        </button>
-      </div>
-    </div>
-  </div>
+<div class="space-y-5 tea-reveal">
+	<!-- Header Card -->
+	<section class="tea-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+		<div>
+			<div class="flex items-center gap-2.5">
+				<h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--ink)]">
+					皮梦的课程表
+				</h1>
+				<span class="px-2 py-0.5 rounded-md font-mono text-xs font-semibold bg-[var(--slate-soft)] text-[var(--slate)] border border-[var(--slate-border)]">
+					第 {currentWeek} 周 · {DAY_NAMES[currentDay - 1]}
+				</span>
+			</div>
+			{#if scheduleData}
+				<p class="text-xs text-[var(--ink-muted)] mt-1">
+					{scheduleData.config.tableName} · 共 {scheduleData.sources.length} 门课程 · 第 1-{scheduleData.config.maxWeek} 周
+				</p>
+			{/if}
+		</div>
 
-  {#if loading}
-    <div class="flex items-center justify-center py-12">
-      <div class="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent"></div>
-    </div>
-  {:else if !scheduleData}
-    <div class="text-center py-12 text-neutral-500 dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl">
-      <p class="text-lg">加载课程数据失败</p>
-    </div>
-  {:else}
-    {#if viewMode === 'today'}
-      <!-- 今日课程视图 -->
-      {#if getTodayCourses().length === 0}
-        <div class="text-center py-12 text-neutral-500 dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl">
-          <p class="text-lg font-medium">皮梦今天的课上完了哦</p>
-          <p class="text-sm mt-1">赶快去骚扰他（雾</p>
-        </div>
-      {:else}
-        <div class="space-y-3">
-          {#each getTodayCourses() as { course, schedule, timeRange, isCurrent, progress, isCompleted }}
-            <div 
-              class="course-card relative rounded-xl p-4 border border-black/5 dark:border-white/5 transition-all hover:shadow-md overflow-hidden"
-              class:is-current={isCurrent}
-              class:is-completed={isCompleted}
-            >
-              <!-- 背景进度条（仅当前课程显示） -->
-              {#if isCurrent}
-                <div 
-                  class="absolute inset-0 bg-primary/10 transition-all duration-500"
-                  style="width: {progress}%"
-                ></div>
-              {/if}
-              
-              <div class="relative z-10 flex items-center gap-4 py-2">
-                <!-- 时间段（主题色） -->
-                <div class="flex-shrink-0 w-24 text-base font-medium text-primary whitespace-nowrap">
-                  {timeRange}
-                </div>
-                
-                <!-- 分隔线（主题色） -->
-                <div class="w-px h-8 self-center bg-primary/30"></div>
-                
-                <!-- 课程名称 -->
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <h3 class="text-2xl font-bold text-neutral-900 dark:text-neutral-100 truncate">
-                      {parseCourseName(course.courseName).mainName}
-                    </h3>
-                    {#each parseCourseName(course.courseName).badges as badge}
-                      <span class="flex-shrink-0 px-2 py-0.5 rounded text-xs font-medium bg-primary/15 text-primary">
-                        {badge}
-                      </span>
-                    {/each}
-                  </div>
-                  {#if schedule.room || schedule.teacher}
-                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                      {schedule.room}{schedule.room && schedule.teacher ? ' · ' : ''}{schedule.teacher}
-                    </p>
-                  {/if}
-                </div>
-                
-                <!-- 状态 Badge -->
-                {#if isCurrent}
-                  <span class="flex-shrink-0 px-2.5 py-1 rounded-full text-xs font-bold bg-primary text-white">
-                    进行中
-                  </span>
-                {:else if isCompleted}
-                  <span class="flex-shrink-0 px-2.5 py-1 rounded-full text-xs font-medium bg-neutral-200 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400">
-                    已结束
-                  </span>
-                {:else}
-                  <span class="flex-shrink-0 px-2.5 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                    待开始
-                  </span>
-                {/if}
-              </div>
-            </div>
-          {/each}
-        </div>
-      {/if}
-    {:else if viewMode === 'week'}
-      <!-- 本周课程视图 -->
-      <div class="space-y-6">
-        {#each getWeekCourses() as { day, dayName, isToday, courses }}
-          <div class="week-day">
-            <h3 class="text-sm font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-              <span class="w-6 h-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs" class:bg-primary={isToday} class:text-white={isToday}>
-                {day}
-              </span>
-              {dayName}
-              {#if isToday}
-                <span class="px-2 py-0.5 rounded-full bg-primary text-white text-xs">今天</span>
-              {/if}
-            </h3>
-            
-            {#if courses.length === 0}
-              <div class="text-sm text-neutral-400 dark:text-neutral-500 py-2">
-                无课程
-              </div>
-            {:else}
-              <div class="space-y-2">
-                {#each courses as { course, schedule, timeRange, isCurrent, progress, isCompleted }}
-                  <div 
-                    class="course-card relative rounded-lg p-3 border border-black/5 dark:border-white/5 transition-all hover:shadow-sm overflow-hidden"
-                    class:is-current={isCurrent}
-                  >
-                    <!-- 背景进度条（仅当前课程显示） -->
-                    {#if isCurrent}
-                      <div 
-                        class="absolute inset-0 bg-primary/10 transition-all duration-500"
-                        style="width: {progress}%"
-                      ></div>
-                    {/if}
-                    
-                    <div class="relative z-10 flex items-center gap-4 py-2">
-                      <!-- 时间（主题色） -->
-                      <div class="flex-shrink-0 w-24 text-base font-medium text-primary whitespace-nowrap">
-                        {timeRange}
-                      </div>
-                      
-                      <!-- 分隔线（主题色） -->
-                      <div class="w-px h-8 self-center bg-primary/30"></div>
-                      
-                      <!-- 课程名 -->
-                      <div class="flex-1 min-w-0">
-                        <div class="flex items-center gap-2 flex-wrap">
-                          <div class="text-2xl font-bold text-neutral-900 dark:text-neutral-100 truncate">
-                            {parseCourseName(course.courseName).mainName}
-                          </div>
-                          {#each parseCourseName(course.courseName).badges as badge}
-                            <span class="flex-shrink-0 px-2 py-0.5 rounded text-xs font-medium bg-primary/15 text-primary">
-                              {badge}
-                            </span>
-                          {/each}
-                        </div>
-                        {#if schedule.room || schedule.teacher}
-                          <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                            {schedule.room}{schedule.room && schedule.teacher ? ' · ' : ''}{schedule.teacher}
-                          </p>
-                        {/if}
-                      </div>
-                      
-                      <!-- 状态 Badge -->
-                      {#if isCurrent}
-                        <span class="flex-shrink-0 px-2 py-0.5 rounded-full text-xs font-bold bg-primary text-white">
-                          进行中
-                        </span>
-                      {:else if isCompleted}
-                        <span class="flex-shrink-0 px-2 py-0.5 rounded-full text-xs font-medium bg-neutral-200 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400">
-                          已结束
-                        </span>
-                      {/if}
-                    </div>
-                  </div>
-                {/each}
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {:else}
-      <!-- 整个学期的完整课表，按上课时间排列 -->
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-primary/10 text-sm">
-          <span class="font-medium text-neutral-700 dark:text-neutral-200">
-            {scheduleData.sources.length} 门课程 · {scheduleData.schedules.length} 个安排
-          </span>
-          <span class="text-xs text-neutral-500 dark:text-neutral-400">
-            第 1-{scheduleData.config.maxWeek} 周
-          </span>
-        </div>
+		<!-- Controls -->
+		<div class="flex flex-wrap items-center gap-2">
+			{#if viewMode === "today" && todayAll.some((c) => c.isCompleted)}
+				<button
+					type="button"
+					on:click={() => (showCompletedCourses = !showCompletedCourses)}
+					class="h-8 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer"
+					class:border-[var(--accent-vivid)]={showCompletedCourses}
+					class:bg-[var(--accent-soft)]={showCompletedCourses}
+					class:text-[var(--accent)]={showCompletedCourses}
+					class:border-[var(--border)]={!showCompletedCourses}
+					class:bg-[var(--bg-subtle)]={!showCompletedCourses}
+					class:text-[var(--ink-secondary)]={!showCompletedCourses}
+				>
+					{showCompletedCourses ? "已显示已上" : "显示已上"}
+				</button>
+			{/if}
 
-        {#each getFullScheduleByTime() as { timeRange, courses }}
-          <section class="full-schedule-group rounded-xl border border-black/5 dark:border-white/5 overflow-hidden">
-            <div class="flex items-center gap-3 px-4 py-3 bg-neutral-100/80 dark:bg-neutral-800/80">
-              <svg class="w-4 h-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"></circle>
-                <path d="M12 7v5l3 2"></path>
-              </svg>
-              <h3 class="font-bold text-neutral-800 dark:text-neutral-100">{timeRange}</h3>
-              <span class="text-xs text-neutral-400">{courses.length} 个安排</span>
-            </div>
+			<div class="relative grid grid-cols-3 bg-[var(--bg-subtle)] border border-[var(--border)] rounded-xl p-1">
+				<span
+					aria-hidden="true"
+					class="absolute top-1 bottom-1 left-1 rounded-lg bg-[var(--surface)] shadow-[var(--shadow-xs)] border border-[var(--border)]"
+					style:width="calc((100% - 0.5rem) / 3)"
+					style:transform={viewMode === "today"
+						? "translateX(0)"
+						: viewMode === "week"
+							? "translateX(100%)"
+							: "translateX(200%)"}
+					style:transition={prefersReducedMotion
+						? "none"
+						: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)"}
+				></span>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-px bg-black/5 dark:bg-white/5">
-              {#each courses as { course, schedule }}
-                <article class="full-course-card min-w-0 p-4 bg-[var(--card-bg)]">
-                  <div class="flex items-start gap-3">
-                    <span class="flex-shrink-0 px-2 py-1 rounded-md bg-primary/10 text-primary text-xs font-bold">
-                      {DAY_NAMES[schedule.day - 1]}
-                    </span>
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <h4 class="font-bold text-neutral-900 dark:text-neutral-100">
-                          {parseCourseName(course.courseName).mainName}
-                        </h4>
-                        {#each parseCourseName(course.courseName).badges as badge}
-                          <span class="px-2 py-0.5 rounded text-xs font-medium bg-primary/15 text-primary">
-                            {badge}
-                          </span>
-                        {/each}
-                      </div>
-                      <p class="mt-1.5 text-xs font-medium text-primary">{formatWeekRange(schedule)}</p>
-                      {#if schedule.room || schedule.teacher}
-                        <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                          {schedule.room}{schedule.room && schedule.teacher ? ' · ' : ''}{schedule.teacher}
-                        </p>
-                      {/if}
-                    </div>
-                  </div>
-                </article>
-              {/each}
-            </div>
-          </section>
-        {/each}
-      </div>
-    {/if}
-  {/if}
+				<button
+					type="button"
+					on:click={() => (viewMode = "today")}
+					aria-pressed={viewMode === "today"}
+					class="relative z-10 px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+					class:text-[var(--accent)]={viewMode === "today"}
+					class:text-[var(--ink-secondary)]={viewMode !== "today"}
+				>
+					今日
+				</button>
+				<button
+					type="button"
+					on:click={() => (viewMode = "week")}
+					aria-pressed={viewMode === "week"}
+					class="relative z-10 px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+					class:text-[var(--accent)]={viewMode === "week"}
+					class:text-[var(--ink-secondary)]={viewMode !== "week"}
+				>
+					本周
+				</button>
+				<button
+					type="button"
+					on:click={() => (viewMode = "full")}
+					aria-pressed={viewMode === "full"}
+					class="relative z-10 px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+					class:text-[var(--accent)]={viewMode === "full"}
+					class:text-[var(--ink-secondary)]={viewMode !== "full"}
+				>
+					完整课表
+				</button>
+			</div>
+		</div>
+	</section>
+
+	{#if loading}
+		<div class="tea-card p-12 flex items-center justify-center gap-2 text-sm text-[var(--ink-muted)]">
+			<span class="w-4 h-4 rounded-full border-2 border-[var(--accent-vivid)] border-t-transparent animate-spin"></span>
+			<span>正在加载课程表数据…</span>
+		</div>
+	{:else if !scheduleData}
+		<div class="tea-card p-12 text-center text-sm text-[var(--ink-muted)]">
+			加载课程数据失败，请稍后重试。
+		</div>
+	{:else}
+		{#key viewMode}
+		<div class="tea-reveal">
+		{#if viewMode === "today"}
+		{#if todayCourses.length === 0}
+			<div class="tea-card p-12 text-center space-y-2">
+				<div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[var(--sage-soft)] text-[var(--sage)] mx-auto mb-1">
+					<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M5 13l4 4L19 7" />
+					</svg>
+				</div>
+				<p class="text-lg font-bold text-[var(--ink)]">
+					{todayAll.length === 0 ? "皮梦今天没课哦" : "皮梦今天的课上完了哦"}
+				</p>
+				<p class="text-sm text-[var(--ink-muted)]">赶快去骚扰他（雾</p>
+			</div>
+		{:else}
+			<div class="tea-card divide-y divide-[var(--border)] overflow-hidden">
+				{#each todayCourses as { course, schedule, startStr, endStr, isCurrent, progress, isCompleted }}
+					<div
+						class="relative px-5 py-4 flex items-center gap-4 sm:gap-5 transition-colors"
+						class:opacity-60={isCompleted}
+					>
+						{#if isCurrent}
+							<div
+								class="absolute inset-y-0 left-0 bg-[var(--rose-soft)] pointer-events-none transition-all duration-500"
+								style="width: {progress}%"
+							></div>
+						{/if}
+
+						<!-- Time Rail -->
+						<div class="relative z-10 w-14 shrink-0 font-mono text-right leading-tight">
+							<div class="text-sm font-bold text-[var(--ink)]">{startStr}</div>
+							<div class="text-[0.72rem] text-[var(--ink-muted)] mt-0.5">{endStr}</div>
+						</div>
+
+						<!-- Vertical Bar -->
+						<div
+							class="relative z-10 w-1 self-stretch rounded-full shrink-0"
+							class:bg-[var(--rose-vivid)]={isCurrent}
+							class:bg-[var(--amber-vivid)]={!isCurrent && !isCompleted}
+							class:bg-[var(--border-strong)]={isCompleted}
+						></div>
+
+						<!-- Course Details -->
+						<div class="relative z-10 flex-1 min-w-0">
+							<div class="flex items-center gap-2 flex-wrap">
+								<h3 class="text-base font-bold text-[var(--ink)]">
+									{parseCourseName(course.courseName).mainName}
+								</h3>
+								{#each parseCourseName(course.courseName).badges as badge}
+									<span class="px-1.5 py-0.5 rounded text-[0.68rem] font-medium bg-[var(--sage-soft)] text-[var(--sage)] border border-[var(--sage-border)]">
+										{badge}
+									</span>
+								{/each}
+							</div>
+							{#if schedule.room || schedule.teacher}
+								<p class="text-xs text-[var(--ink-muted)] mt-1">
+									{schedule.room}{schedule.room && schedule.teacher ? " · " : ""}{schedule.teacher}
+								</p>
+							{/if}
+						</div>
+
+						<!-- Status Badge -->
+						<div class="relative z-10 shrink-0">
+							{#if isCurrent}
+								<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--rose-vivid)] text-white">
+									<span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+									{progress}%
+								</span>
+							{:else if isCompleted}
+								<span class="px-2 py-0.5 rounded-full text-xs bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+									已结束
+								</span>
+							{:else}
+								<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber-border)]">
+									待开始
+								</span>
+							{/if}
+						</div>
+					</div>
+				{/each}
+			</div>
+		{/if}
+	{:else if viewMode === "week"}
+		<div class="space-y-3">
+			{#each weekActiveDays as { dayName, isToday, courses }}
+				<section
+					class="tea-card overflow-hidden"
+					class:border-[var(--accent-border)]={isToday}
+				>
+					<div class="px-4 py-2.5 bg-[var(--bg-subtle)]/70 border-b border-[var(--border)] flex items-center justify-between">
+						<div class="flex items-center gap-2">
+							<span
+								class="w-1.5 h-4 rounded-full"
+								class:bg-[var(--accent-vivid)]={isToday}
+								class:bg-[var(--slate-vivid)]={!isToday}
+							></span>
+							<h2 class="text-sm font-bold text-[var(--ink)]">{dayName}</h2>
+							{#if isToday}
+								<span class="px-2 py-0.5 rounded-md text-[0.68rem] font-semibold bg-[var(--accent-vivid)] text-white">
+									今天
+								</span>
+							{/if}
+						</div>
+						<span class="font-mono text-xs text-[var(--ink-muted)]">
+							{courses.length} 节
+						</span>
+					</div>
+
+					<div class="divide-y divide-[var(--border)]">
+						{#each courses as { course, schedule, timeRange, isCurrent, progress, isCompleted }}
+							<div
+								class="relative px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4"
+								class:opacity-60={isCompleted}
+							>
+								{#if isCurrent}
+									<div
+										class="absolute inset-y-0 left-0 bg-[var(--rose-soft)] pointer-events-none"
+										style="width: {progress}%"
+									></div>
+								{/if}
+
+								<div class="relative z-10 font-mono text-xs font-semibold text-[var(--slate)] sm:w-24 shrink-0">
+									{timeRange}
+								</div>
+
+								<div class="relative z-10 flex-1 min-w-0">
+									<div class="flex items-center gap-1.5 flex-wrap">
+										<span class="text-sm font-bold text-[var(--ink)]">
+											{parseCourseName(course.courseName).mainName}
+										</span>
+										{#each parseCourseName(course.courseName).badges as badge}
+											<span class="px-1.5 py-0.5 rounded text-[0.66rem] font-medium bg-[var(--sage-soft)] text-[var(--sage)] border border-[var(--sage-border)]">
+												{badge}
+											</span>
+										{/each}
+									</div>
+								</div>
+
+								{#if schedule.room || schedule.teacher}
+									<div class="relative z-10 text-xs text-[var(--ink-muted)] sm:text-right shrink-0">
+										{schedule.room}{schedule.room && schedule.teacher ? " · " : ""}{schedule.teacher}
+									</div>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				</section>
+			{/each}
+
+			<!-- Smooth Animated Collapsible Empty Days -->
+			{#if weekEmptyDays.length > 0}
+				<div class="tea-card bg-[var(--bg-subtle)]/40 overflow-hidden">
+					<button
+						type="button"
+						on:click={() => (weekEmptyOpen = !weekEmptyOpen)}
+						aria-expanded={weekEmptyOpen}
+						class="w-full px-4 py-3 text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors cursor-pointer select-none flex items-center justify-between gap-2"
+					>
+						<span class="inline-flex items-center gap-2">
+							<span class="w-1.5 h-1.5 rounded-full bg-[var(--sage-vivid)]"></span>
+							<span>
+								本周无课日：<strong class="text-[var(--ink-secondary)] font-medium">{weekEmptyDays.map((d) => d.dayName).join(" · ")}</strong>
+							</span>
+						</span>
+						<span class="inline-flex items-center gap-1 text-[0.7rem] text-[var(--ink-faint)] shrink-0">
+							<span>{weekEmptyOpen ? "收起" : `展开 (${weekEmptyDays.length} 天)`}</span>
+							<svg
+								class="w-3.5 h-3.5 transition-transform duration-250"
+								class:rotate-180={weekEmptyOpen}
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<path d="M6 9l6 6 6-6" />
+							</svg>
+						</span>
+					</button>
+					<div class="tea-accordion-body" data-open={weekEmptyOpen}>
+						<div class="tea-accordion-inner">
+							<div class="px-4 pb-3 pt-2.5 border-t border-[var(--border)] flex flex-wrap gap-2">
+								{#each weekEmptyDays as { dayName, isToday }}
+									<span class="px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--sage-border)] text-xs text-[var(--sage)]">
+										{dayName}{isToday ? "（今天）" : ""} · 无课程
+									</span>
+								{/each}
+							</div>
+						</div>
+					</div>
+				</div>
+			{/if}
+		</div>
+	{:else}
+		<!-- Full Semester Timetable Grouped Naturally by Weekday -->
+		<div class="space-y-3">
+			{#each fullActiveDays as { dayName, isToday, entries }}
+				<section class="tea-card overflow-hidden">
+					<div class="px-4 py-2.5 bg-[var(--bg-subtle)]/70 border-b border-[var(--border)] flex items-center justify-between">
+						<div class="flex items-center gap-2">
+							<span
+								class="w-1.5 h-4 rounded-full"
+								class:bg-[var(--accent-vivid)]={isToday}
+								class:bg-[var(--slate-vivid)]={!isToday}
+							></span>
+							<h2 class="text-sm font-bold text-[var(--ink)]">{dayName}</h2>
+						</div>
+						<span class="font-mono text-xs text-[var(--ink-muted)]">
+							{entries.length} 个安排
+						</span>
+					</div>
+
+					<div class="divide-y divide-[var(--border)]">
+						{#each entries as { course, schedule, timeRange }}
+							<div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+								<div class="font-mono text-xs font-semibold text-[var(--slate)] sm:w-24 shrink-0">
+									{timeRange}
+								</div>
+
+								<div class="flex-1 min-w-0">
+									<div class="flex items-center gap-1.5 flex-wrap">
+										<span class="text-sm font-bold text-[var(--ink)]">
+											{parseCourseName(course.courseName).mainName}
+										</span>
+										{#each parseCourseName(course.courseName).badges as badge}
+											<span class="px-1.5 py-0.5 rounded text-[0.66rem] font-medium bg-[var(--sage-soft)] text-[var(--sage)] border border-[var(--sage-border)]">
+												{badge}
+											</span>
+										{/each}
+										<span class="px-1.5 py-0.5 rounded font-mono text-[0.66rem] bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber-border)]">
+											{formatWeekRange(schedule)}
+										</span>
+									</div>
+								</div>
+
+								{#if schedule.room || schedule.teacher}
+									<div class="text-xs text-[var(--ink-muted)] sm:text-right shrink-0">
+										{schedule.room}{schedule.room && schedule.teacher ? " · " : ""}{schedule.teacher}
+									</div>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				</section>
+			{/each}
+
+			{#if fullEmptyDays.length > 0}
+				<div class="tea-card bg-[var(--bg-subtle)]/40 overflow-hidden">
+					<button
+						type="button"
+						on:click={() => (fullEmptyOpen = !fullEmptyOpen)}
+						aria-expanded={fullEmptyOpen}
+						class="w-full px-4 py-3 text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors cursor-pointer select-none flex items-center justify-between gap-2"
+					>
+						<span class="inline-flex items-center gap-2">
+							<span class="w-1.5 h-1.5 rounded-full bg-[var(--sage-vivid)]"></span>
+							<span>
+								全学期无课日：<strong class="text-[var(--ink-secondary)] font-medium">{fullEmptyDays.map((d) => d.dayName).join(" · ")}</strong>
+							</span>
+						</span>
+						<span class="inline-flex items-center gap-1 text-[0.7rem] text-[var(--ink-faint)] shrink-0">
+							<span>{fullEmptyOpen ? "收起" : `展开 (${fullEmptyDays.length} 天)`}</span>
+							<svg
+								class="w-3.5 h-3.5 transition-transform duration-250"
+								class:rotate-180={fullEmptyOpen}
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<path d="M6 9l6 6 6-6" />
+							</svg>
+						</span>
+					</button>
+					<div class="tea-accordion-body" data-open={fullEmptyOpen}>
+						<div class="tea-accordion-inner">
+							<div class="px-4 pb-3 pt-2.5 border-t border-[var(--border)] flex flex-wrap gap-2">
+								{#each fullEmptyDays as { dayName }}
+									<span class="px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--sage-border)] text-xs text-[var(--sage)]">
+										{dayName} · 无课程
+									</span>
+								{/each}
+							</div>
+						</div>
+					</div>
+				</div>
+			{/if}
+		</div>
+		{/if}
+		</div>
+		{/key}
+	{/if}
+
+	<!-- Footer Note -->
+	<div class="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+		<span>你好，这是皮梦的课表，请在我没课的时候找我喵</span>
+		<a
+			href="/schedule_converter/"
+			class="font-medium text-[var(--accent)] hover:underline inline-flex items-center gap-1"
+		>
+			<span>课表文件转换器</span>
+			<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+				<path d="M5 12h14M13 5l7 7-7 7"></path>
+			</svg>
+		</a>
+	</div>
 </div>
-
-<style>
-  .schedule-viewer {
-    color: var(--text-color);
-  }
-  
-  .course-card {
-    backdrop-filter: blur(8px);
-    background-color: var(--card-bg);
-  }
-  
-  .course-card.is-current {
-    box-shadow: 0 0 0 1px var(--primary) inset;
-  }
-  
-  .course-card.is-completed {
-    opacity: 0.7;
-  }
-  
-  .text-primary {
-    color: var(--primary);
-  }
-  
-  .bg-primary {
-    background-color: var(--primary);
-  }
-  
-  .bg-primary\/10 {
-    background-color: color-mix(in oklch, var(--primary) 10%, transparent);
-  }
-  
-  .border-primary {
-    border-color: var(--primary);
-  }
-</style>

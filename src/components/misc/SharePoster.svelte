@@ -510,11 +510,12 @@ function portal(node: HTMLElement) {
 
 <!-- Trigger Button -->
 <button 
-  class="btn-regular rounded-lg h-12 px-6 gap-2 hover:scale-105 active:scale-95 whitespace-nowrap"
+  type="button"
+  class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--ink-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent)] transition-colors whitespace-nowrap cursor-pointer"
   on:click={generatePoster}
   aria-label="Generate Share Poster"
 >
-  <Icon icon="material-symbols:share" size="md" />
+  <Icon icon="material-symbols:share" size="sm" />
   <span>{i18n(I18nKey.shareArticle)}</span>
 </button>
 

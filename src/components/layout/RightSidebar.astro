@@ -1,0 +1,151 @@
+---
+import type { MarkdownHeading } from "astro";
+import { Icon } from "astro-icon/components";
+import TableOfContents from "@/components/misc/TableOfContents.astro";
+import ScheduleStatus from "@/components/schedule/ScheduleStatus.svelte";
+import { siteConfig } from "@/config";
+import { getSortedPostsList } from "@/utils/content-utils";
+import { formatDateToYYYYMMDD } from "@/utils/date-utils";
+import { getPostUrlBySlug, url } from "@/utils/url-utils";
+
+interface Props {
+	headings?: MarkdownHeading[];
+	isPostPage?: boolean;
+	currentPath?: string;
+}
+
+const {
+	headings = [],
+	isPostPage = false,
+	currentPath = "",
+} = Astro.props;
+
+const tocHeadings = headings.filter((h) => h.depth >= 1 && h.depth <= 3);
+const showToc = isPostPage && tocHeadings.length > 0;
+const isSchedulePage = currentPath.startsWith("/schedule");
+const isHomePage = currentPath === "/" || /^\/\d+\/?$/.test(currentPath);
+
+// On non-home, non-post pages show recent posts for quick exploration
+const recentPosts =
+	!showToc && !isHomePage ? (await getSortedPostsList()).slice(0, 5) : [];
+
+const quickLinks = [
+	{
+		label: "文章归档",
+		href: url("/archive/"),
+		icon: "material-symbols:inventory-2-outline-rounded",
+		tone: "text-[var(--slate)]",
+	},
+	...(!isSchedulePage
+		? [
+				{
+					label: "课程表",
+					href: url("/schedule/"),
+					icon: "material-symbols:calendar-month-outline",
+					tone: "text-[var(--sage)]",
+				},
+			]
+		: []),
+	...(siteConfig.pages.friends
+		? [
+				{
+					label: "友情链接",
+					href: url("/friends/"),
+					icon: "material-symbols:group-outline-rounded",
+					tone: "text-[var(--amber)]",
+				},
+			]
+		: []),
+	{
+		label: "课表转换器",
+		href: url("/schedule_converter/"),
+		icon: "material-symbols:swap-horiz-rounded",
+		tone: "text-[var(--rose)]",
+	},
+	{
+		label: "RSS 订阅",
+		href: url("/rss/"),
+		icon: "material-symbols:rss-feed-rounded",
+		tone: "text-[var(--accent)]",
+	},
+];
+---
+
+<aside
+	aria-label={showToc ? "文章目录" : "侧边工具栏"}
+	class="flex flex-col gap-4 w-full max-h-[calc(100vh-6rem)] overflow-y-auto"
+>
+	{
+		showToc ? (
+			<TableOfContents headings={headings} />
+		) : (
+			<>
+				{!isSchedulePage ? (
+					<ScheduleStatus client:idle />
+				) : (
+					<a
+						href={url("/schedule_converter/")}
+						class="tea-card tea-card-interactive p-4 block space-y-1.5 group"
+					>
+						<div class="text-xs font-bold text-[var(--ink)] flex items-center gap-2">
+							<span class="w-1.5 h-3.5 rounded-full bg-[var(--sage-vivid)]"></span>
+							<span>课表文件转换器</span>
+						</div>
+						<p class="text-xs text-[var(--ink-muted)] leading-relaxed">
+							支持将时光课程表或 WakeUp 导出的文件转为本站四文件 ZIP。
+						</p>
+						<span class="inline-flex items-center gap-1 text-xs font-medium text-[var(--sage)] pt-0.5 group-hover:translate-x-0.5 transition-transform">
+							打开转换工具 →
+						</span>
+					</a>
+				)}
+
+				{recentPosts.length > 0 && (
+					<section class="tea-card p-4 space-y-2.5">
+						<div class="flex items-center gap-2">
+							<span class="w-1.5 h-3.5 rounded-full bg-[var(--amber-vivid)]"></span>
+							<h2 class="text-xs font-bold text-[var(--ink)]">近期文章</h2>
+						</div>
+						<div class="space-y-1">
+							{recentPosts.map((post) => (
+								<a
+									href={getPostUrlBySlug(post.id)}
+									class="group block px-2 py-1.5 -mx-2 rounded-lg hover:bg-[var(--bg-subtle)] transition-colors"
+								>
+									<div class="text-xs font-medium text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors truncate">
+										{post.data.title}
+									</div>
+									<div class="font-mono text-[0.68rem] text-[var(--ink-muted)] mt-0.5">
+										{formatDateToYYYYMMDD(post.data.published)}
+									</div>
+								</a>
+							))}
+						</div>
+					</section>
+				)}
+
+				<!-- Compact Quick Navigation -->
+				<section class="tea-card p-4 space-y-2">
+					<div class="flex items-center gap-2">
+						<span class="w-1.5 h-3.5 rounded-full bg-[var(--sage-vivid)]"></span>
+						<h2 class="text-xs font-bold text-[var(--ink)]">快捷入口</h2>
+					</div>
+					<div class="space-y-0.5">
+						{quickLinks.map((item) => (
+							<a
+								href={item.href}
+								class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-all group"
+							>
+								<Icon
+									name={item.icon}
+									class:list={["text-sm transition-transform duration-200 group-hover:scale-110", item.tone]}
+								/>
+								<span>{item.label}</span>
+							</a>
+						))}
+					</div>
+				</section>
+			</>
+		)
+	}
+</aside>

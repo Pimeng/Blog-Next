@@ -1,48 +1,118 @@
+/* ============================================================================
+ * Expressive Code — Clean Minimal Code Blocks (No empty black terminal bar!)
+ * ========================================================================== */
+
 .expressive-code {
-  .frame {
-    @apply shadow-none!;
-  }
+	--ec-brdRad: 0.75rem;
+	--ec-brdCol: var(--border);
+	--ec-codeBg: var(--codeblock-bg);
+	--ec-frm-edBg: var(--codeblock-bg);
+	--ec-frm-trmBg: var(--codeblock-bg);
+	--ec-frm-edTabBarBg: var(--bg-subtle);
+	--ec-frm-trmTtbBg: var(--bg-subtle);
+	--ec-frm-edTabBarBrdBtmCol: var(--border);
+	--ec-frm-trmTtbBrdBtmCol: var(--border);
+	--ec-frm-edActTabBg: var(--codeblock-bg);
+	--ec-frm-edActTabIndTopCol: var(--accent-vivid);
+	--ec-frm-edActTabFg: var(--ink);
+	--ec-frm-trmTtbFg: var(--ink-muted);
+	--ec-frm-frameBoxShdCssVal: none;
+	--ec-gtrFg: var(--ink-faint);
+	--ec-gtrBrdCol: var(--border);
+	--ec-uiSelBg: var(--selection-bg);
+	--ec-frm-inlBtnBg: var(--surface);
+	--ec-frm-inlBtnFg: var(--ink-secondary);
+	--ec-frm-inlBtnBrd: var(--border-strong);
+	--ec-frm-inlBtnBgIdleOpa: 0.9;
+	--ec-frm-inlBtnBgHoverOrFocusOpa: 1;
+	--ec-frm-tooltipSuccessBg: var(--accent-vivid);
+	--ec-frm-tooltipSuccessFg: #ffffff;
 
-  .title {
-    font-family:
-      "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco,
-      Consolas, "Liberation Mono", "Courier New", monospace;
-  }
+	.frame {
+		position: relative;
+		box-shadow: none !important;
+		border: 1px solid var(--border) !important;
+		border-radius: 0.75rem !important;
+		overflow: hidden;
+		background: var(--codeblock-bg) !important;
+	}
 
-  /* Language Badge 样式适配主题色和亮暗色 */
-  /* 覆盖 expressive-code-language-badge 插件的默认样式 */
-  [data-language]::before {
-    color: var(--btn-content) !important;
-    background: var(--btn-regular-bg) !important;
-  }
+	/* Hide the redundant empty macOS-dots terminal titlebar when there is no title */
+	.frame.is-terminal .header:has(.title:empty),
+	.frame.is-terminal:not(.has-title) .header {
+		display: none !important;
+	}
 
-  /* 折叠按钮样式适配主题色和亮暗色 */
-  /* 只针对底部的toggle按钮，不改header-toggle */
-  .ec-collapse__toggle {
-    color: var(--btn-content) !important;
-    background-color: var(--btn-regular-bg) !important;
-    border-color: var(--line-color) !important;
-    opacity: var(--opacity-80) !important;
+	/* When a filename/title IS present, render a crisp minimal header bar */
+	.frame .header {
+		background: var(--bg-subtle) !important;
+		border: 0 !important;
+		border-bottom: 1px solid var(--border) !important;
+		border-radius: 0 !important;
+		padding-block: 0.45rem !important;
+	}
 
-    &:hover {
-      background-color: var(--btn-regular-bg-hover) !important;
-    }
+	.frame.is-terminal .header::before {
+		display: none !important;
+	}
 
-    &:active {
-      background-color: var(--btn-regular-bg-active) !important;
-    }
-  }
+	.frame pre {
+		background: var(--codeblock-bg) !important;
+		border: 0 !important;
+		border-radius: 0 !important;
+		padding-block: 0.95rem !important;
+	}
+
+	.title {
+		font-family: var(--font-mono);
+		font-size: 0.76rem;
+		color: var(--ink-secondary);
+	}
+
+	/* Language badge tucked neatly in top-right */
+	[data-language]::before {
+		color: var(--ink-muted) !important;
+		background: var(--surface) !important;
+		border: 1px solid var(--border) !important;
+		font-family: var(--font-mono) !important;
+		font-size: 0.66rem !important;
+		font-weight: 600 !important;
+		letter-spacing: 0.05em;
+		padding: 0.12rem 0.45rem !important;
+		border-radius: 0.375rem !important;
+		top: 0.55rem !important;
+		right: 0.6rem !important;
+	}
+
+	.copy {
+		top: 0.5rem !important;
+		right: 0.55rem !important;
+	}
+
+	.copy button {
+		border-radius: 0.45rem !important;
+		transition:
+			border-color 0.15s ease,
+			color 0.15s ease,
+			background-color 0.15s ease !important;
+
+		&:hover {
+			border-color: var(--accent-border) !important;
+			color: var(--accent) !important;
+		}
+	}
+
+	/* Collapsible code toggle */
+	.ec-collapse__toggle {
+		color: var(--accent) !important;
+		background-color: var(--bg-subtle) !important;
+		border-top: 1px solid var(--border) !important;
+		font-size: 0.78rem !important;
+		font-weight: 600 !important;
+		transition: background-color 0.15s ease !important;
+
+		&:hover {
+			background-color: var(--accent-soft) !important;
+		}
+	}
 }
-
-/* 透明模式下的代码块样式 */
-body.wallpaper-transparent .expressive-code,
-body.wallpaper-transparent .expressive-code *:not(.ec-collapse__toggle) {
-  background-color: transparent !important;
-  background: transparent !important;
-}
-
-body.wallpaper-transparent .expressive-code .frame {
-  background-color: var(--card-bg-transparent) !important;
-  background: var(--card-bg-transparent) !important;
-}
-

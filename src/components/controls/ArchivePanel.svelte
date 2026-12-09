@@ -1,267 +1,315 @@
 <script lang="ts">
-import { onMount } from "svelte";
+	import { onMount } from "svelte";
+	import { getPostUrlBySlug } from "@/utils/url-utils";
 
-import I18nKey from "@/i18n/i18nKey";
-import { i18n } from "@/i18n/translation";
-import { getPostUrlBySlug } from "@/utils/url-utils";
-
-export let tags: string[] = [];
-export let categories: string[] = [];
-export let sortedPosts: Post[] = [];
-
-const params = new URLSearchParams(window.location.search);
-tags = params.has("tag") ? params.getAll("tag") : [];
-categories = params.has("category") ? params.getAll("category") : [];
-const uncategorized = params.get("uncategorized");
-
-interface Post {
-	id: string;
-	data: {
-		title: string;
-		tags: string[];
-		category?: string | null;
-		published: Date;
-		pinned?: boolean;
-	};
-}
-
-interface Group {
-	year: number | null;
-	pinned?: boolean;
-	posts: Post[];
-}
-
-let groups: Group[] = [];
-type SortKey = "latest" | "oldest" | "views" | "views-asc";
-const sortKeys = new Set<SortKey>(["latest", "oldest", "views", "views-asc"]);
-const viewsCache = new Map<string, number>();
-let sortRequestId = 0;
-
-function formatDate(date: Date) {
-	const month = (date.getMonth() + 1).toString().padStart(2, "0");
-	const day = date.getDate().toString().padStart(2, "0");
-	return `${month}-${day}`;
-}
-
-function formatTag(tagList: string[]) {
-	return tagList.map((t) => `#${t}`).join(" ");
-}
-
-function isSortKey(value: string | null): value is SortKey {
-	return value !== null && sortKeys.has(value as SortKey);
-}
-
-function getSortPreference(): SortKey {
-	const querySort = new URL(window.location.href).searchParams.get("sort");
-	if (isSortKey(querySort)) return querySort;
-
-	try {
-		const storedSort = localStorage.getItem("firefly-post-sort");
-		if (isSortKey(storedSort)) return storedSort;
-	} catch {
-		// localStorage may be unavailable in private browsing modes.
+	interface PostItem {
+		id: string;
+		data: {
+			title: string;
+			tags: string[];
+			category?: string | null;
+			published: Date | string;
+			description?: string;
+			pinned?: boolean;
+		};
 	}
 
-	return "latest";
-}
+	export let sortedPosts: PostItem[] = [];
 
-function getPageviews(stats: unknown): number {
-	if (!stats || typeof stats !== "object") return 0;
+	let selectedCategory = "";
+	let selectedTag = "";
+	let uncategorizedOnly = false;
+	let keyword = "";
 
-	const rawValue = (stats as { pageviews?: unknown }).pageviews;
-	if (typeof rawValue === "number") return Number.isFinite(rawValue) ? rawValue : 0;
-	if (rawValue && typeof rawValue === "object") {
-		const value = (rawValue as { value?: unknown }).value;
-		const parsed = Number(value);
-		return Number.isFinite(parsed) ? parsed : 0;
-	}
-	return 0;
-}
-
-async function getPostViews(post: Post): Promise<number> {
-	const cached = viewsCache.get(post.id);
-	if (cached !== undefined) return cached;
-
-	const stats = window.FireflyUmamiStats;
-	if (!stats?.fetchStats) return 0;
-
-	try {
-		const views = getPageviews(await stats.fetchStats(getPostUrlBySlug(post.id)));
-		viewsCache.set(post.id, views);
-		return views;
-	} catch {
-		viewsCache.set(post.id, 0);
-		return 0;
-	}
-}
-
-function getFilteredPosts(): Post[] {
-	let filteredPosts: Post[] = sortedPosts;
-
-	if (tags.length > 0) {
-		filteredPosts = filteredPosts.filter(
-			(post) =>
-				Array.isArray(post.data.tags) &&
-				post.data.tags.some((tag) => tags.includes(tag)),
-		);
+	function syncFromUrl() {
+		if (typeof window === "undefined") return;
+		const params = new URLSearchParams(window.location.search);
+		selectedCategory = params.get("category") || "";
+		selectedTag = params.get("tag") || "";
+		uncategorizedOnly = params.get("uncategorized") === "true";
 	}
 
-	if (categories.length > 0) {
-		filteredPosts = filteredPosts.filter(
-			(post) => post.data.category && categories.includes(post.data.category),
-		);
-	}
-
-	if (uncategorized) {
-		filteredPosts = filteredPosts.filter((post) => !post.data.category);
-	}
-
-	return filteredPosts;
-}
-
-async function sortPosts(posts: Post[], sort: SortKey): Promise<Post[]> {
-	const pinnedPosts = posts.filter((post) => post.data.pinned === true);
-	const sortablePosts = posts.filter((post) => post.data.pinned !== true);
-	const sorted = sortablePosts.slice();
-	const originalOrder = new Map(sorted.map((post, index) => [post.id, index]));
-	const views = new Map<string, number>();
-
-	if (sort === "views" || sort === "views-asc") {
-		await Promise.all(sorted.map(async (post) => views.set(post.id, await getPostViews(post))));
-	}
-
-	// 置顶文章始终优先，其余文章按当前排序方式排列
-	sorted.sort((a, b) => {
-		if (sort === "views" || sort === "views-asc") {
-			const difference = (views.get(b.id) || 0) - (views.get(a.id) || 0);
-			if (difference !== 0) return sort === "views" ? difference : -difference;
+	function pushFilterUrl() {
+		if (typeof window === "undefined") return;
+		const params = new URLSearchParams();
+		if (uncategorizedOnly) {
+			params.set("uncategorized", "true");
+		} else if (selectedCategory) {
+			params.set("category", selectedCategory);
 		}
-
-		const publishedDifference =
-			b.data.published.getTime() - a.data.published.getTime();
-		if (publishedDifference !== 0) {
-			return sort === "oldest" ? -publishedDifference : publishedDifference;
+		if (selectedTag) {
+			params.set("tag", selectedTag);
 		}
-		return (originalOrder.get(a.id) || 0) - (originalOrder.get(b.id) || 0);
-	});
-
-	return [...pinnedPosts, ...sorted];
-}
-
-function setGroups(posts: Post[], sort: SortKey) {
-	if (sort === "views" || sort === "views-asc") {
-		groups = [{ year: null, posts }];
-		return;
+		const qs = params.toString();
+		const target = qs ? `/archive/?${qs}` : "/archive/";
+		window.history.replaceState({}, "", target);
 	}
 
-	const pinnedPosts = posts.filter((post) => post.data.pinned === true);
-	const grouped = posts.filter((post) => post.data.pinned !== true).reduce(
-		(acc, post) => {
-			const year = post.data.published.getFullYear();
-			if (!acc[year]) {
-				acc[year] = [];
+	function selectCategory(cat: string) {
+		uncategorizedOnly = false;
+		selectedCategory = selectedCategory === cat ? "" : cat;
+		pushFilterUrl();
+	}
+
+	function selectTag(tag: string) {
+		selectedTag = selectedTag === tag ? "" : tag;
+		pushFilterUrl();
+	}
+
+	function clearFilters() {
+		selectedCategory = "";
+		selectedTag = "";
+		uncategorizedOnly = false;
+		keyword = "";
+		pushFilterUrl();
+	}
+
+	function formatMonthDay(dateInput: Date | string): string {
+		const d = new Date(dateInput);
+		const m = String(d.getMonth() + 1).padStart(2, "0");
+		const day = String(d.getDate()).padStart(2, "0");
+		return `${m}-${day}`;
+	}
+
+	$: allCategories = (() => {
+		const map = new Map<string, number>();
+		for (const post of sortedPosts) {
+			const c = (post.data.category || "").trim();
+			if (c) map.set(c, (map.get(c) || 0) + 1);
+		}
+		return Array.from(map.entries()).sort(
+			(a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+		);
+	})();
+
+	$: allTags = (() => {
+		const map = new Map<string, number>();
+		for (const post of sortedPosts) {
+			for (const t of post.data.tags || []) {
+				map.set(t, (map.get(t) || 0) + 1);
 			}
-			acc[year].push(post);
-			return acc;
-		},
-		{} as Record<number, Post[]>,
+		}
+		return Array.from(map.entries()).sort(
+			(a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+		);
+	})();
+
+	$: filteredPosts = sortedPosts
+		.filter((post) => {
+			if (uncategorizedOnly && (post.data.category || "").trim() !== "") {
+				return false;
+			}
+			if (
+				selectedCategory &&
+				(post.data.category || "").trim() !== selectedCategory
+			) {
+				return false;
+			}
+			if (selectedTag && !(post.data.tags || []).includes(selectedTag)) {
+				return false;
+			}
+			if (keyword.trim()) {
+				const q = keyword.trim().toLowerCase();
+				const haystack = [
+					post.data.title,
+					post.data.description || "",
+					post.data.category || "",
+					...(post.data.tags || []),
+				]
+					.join(" ")
+					.toLowerCase();
+				if (!haystack.includes(q)) return false;
+			}
+			return true;
+		})
+		.sort(
+			(a, b) =>
+				new Date(b.data.published).getTime() -
+				new Date(a.data.published).getTime(),
+		);
+
+	$: groupedByYear = (() => {
+		const groups = new Map<number, PostItem[]>();
+		for (const post of filteredPosts) {
+			const year = new Date(post.data.published).getFullYear();
+			const list = groups.get(year) || [];
+			list.push(post);
+			groups.set(year, list);
+		}
+		return Array.from(groups.entries()).sort((a, b) => b[0] - a[0]);
+	})();
+
+	$: hasActiveFilter = Boolean(
+		selectedCategory || selectedTag || uncategorizedOnly || keyword.trim(),
 	);
 
-	const groupedPostsArray = Object.keys(grouped).map((yearStr) => ({
-		year: Number.parseInt(yearStr, 10),
-		posts: grouped[Number.parseInt(yearStr, 10)],
-	}));
-
-	groupedPostsArray.sort((a, b) =>
-		sort === "oldest" ? a.year - b.year : b.year - a.year,
-	);
-
-	groups = pinnedPosts.length
-		? [{ year: null, pinned: true, posts: pinnedPosts }, ...groupedPostsArray]
-		: groupedPostsArray;
-}
-
-async function updateGroups(sort: SortKey) {
-	const requestId = ++sortRequestId;
-	const filteredPosts = await sortPosts(getFilteredPosts(), sort);
-	if (requestId !== sortRequestId) return;
-	setGroups(filteredPosts, sort);
-}
-
-onMount(() => {
-	const handleSort = (event: Event) => {
-		const sort = (event as CustomEvent<{ sort?: string }>).detail?.sort;
-		if (isSortKey(sort || null)) void updateGroups(sort);
-	};
-
-	window.addEventListener("firefly:sort-posts", handleSort);
-	void updateGroups(getSortPreference());
-
-	return () => window.removeEventListener("firefly:sort-posts", handleSort);
-});
+	onMount(() => {
+		syncFromUrl();
+	});
 </script>
 
-<div class="card-base px-8 py-6">
-    {#each groups as group (group.pinned ? "pinned" : group.year ?? "all")}
-        <div>
-            <div class="flex flex-row w-full items-center h-15">
-                <div class="w-[15%] md:w-[10%] transition text-2xl font-bold text-right text-75">
-                    {group.pinned ? i18n(I18nKey.pinned) : group.year ?? i18n(I18nKey.all)}
-                </div>
-                <div class="w-[15%] md:w-[10%]">
-                    <div
-                            class="h-3 w-3 bg-none rounded-full outline outline-(--primary) mx-auto
-                  -outline-offset-2 z-50 outline-3"
-                    ></div>
-                </div>
-                <div class="w-[70%] md:w-[80%] transition text-left text-50">
-                    {group.posts.length} {i18n(group.posts.length === 1 ? I18nKey.postCount : I18nKey.postsCount)}
-                </div>
-            </div>
+<div class="space-y-8 tea-reveal">
+	<!-- Page Header -->
+	<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[var(--border)]">
+		<div>
+			<h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
+				文章归档
+			</h1>
+			<p class="text-sm text-[var(--ink-muted)] mt-1">
+				共收录 <span class="font-mono font-semibold text-[var(--ink)]">{sortedPosts.length}</span> 篇内容，当前筛选出
+				<span class="font-mono font-semibold text-[var(--accent)]">{filteredPosts.length}</span> 篇
+			</p>
+		</div>
 
-            {#each group.posts as post (post.id)}
-                <a
-                        href={getPostUrlBySlug(post.id)}
-                        aria-label={post.data.title}
-                        class="group btn-plain block! h-10 w-full rounded-lg hover:text-[initial]"
-                >
-                    <div class="flex flex-row justify-start items-center h-full">
-                        <!-- date -->
-                        <div class="w-[15%] md:w-[10%] transition text-sm text-right text-50">
-                            {formatDate(post.data.published)}
-                        </div>
+		<!-- Quick Filter Input -->
+		<div class="relative w-full sm:w-64">
+			<input
+				type="search"
+				bind:value={keyword}
+				placeholder="按标题或标签筛选…"
+				class="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none focus:border-[var(--accent)] transition-colors"
+			/>
+			<svg
+				class="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+			>
+				<circle cx="11" cy="11" r="8"></circle>
+				<path d="M21 21l-4.3-4.3"></path>
+			</svg>
+		</div>
+	</div>
 
-                        <!-- dot and line -->
-                        <div class="w-[15%] md:w-[10%] relative dash-line h-full flex items-center">
-                            <div
-                                    class="transition-all mx-auto w-1 h-1 rounded group-hover:h-5
-                       bg-[oklch(0.5_0.05_var(--hue))] group-hover:bg-(--primary)
-                       outline outline-4 z-50
-                       outline-(--card-bg)
-                       group-hover:outline-(--btn-plain-bg-hover)
-                       group-active:outline-(--btn-plain-bg-active)"
-                            ></div>
-                        </div>
+	<!-- Filter Panel -->
+	<div class="tea-card p-5 space-y-4">
+		<!-- Categories -->
+		<div class="space-y-2">
+			<div class="flex items-center justify-between">
+				<span class="text-xs font-bold text-[var(--ink-secondary)]">分类</span>
+				{#if hasActiveFilter}
+					<button
+						type="button"
+						on:click={clearFilters}
+						class="text-xs text-[var(--accent)] hover:underline cursor-pointer"
+					>
+						重置筛选
+					</button>
+				{/if}
+			</div>
+			<div class="flex flex-wrap gap-1.5">
+				<button
+					type="button"
+					on:click={() => {
+						selectedCategory = "";
+						uncategorizedOnly = false;
+						pushFilterUrl();
+					}}
+					class="tea-pill cursor-pointer"
+					class:tea-pill-active={!selectedCategory && !uncategorizedOnly}
+				>
+					全部分类
+				</button>
+				{#each allCategories as [cat, count]}
+					<button
+						type="button"
+						on:click={() => selectCategory(cat)}
+						class="tea-pill cursor-pointer"
+						class:tea-pill-active={selectedCategory === cat}
+					>
+						<span>{cat}</span>
+						<span class="font-mono text-[0.68rem] opacity-75">{count}</span>
+					</button>
+				{/each}
+			</div>
+		</div>
 
-                        <!-- post title -->
-                        <div
-                                class="w-[70%] md:max-w-[65%] md:w-[65%] text-left font-bold
-                     group-hover:translate-x-1 transition-all group-hover:text-(--primary)
-                     text-75 pr-8 whitespace-nowrap text-ellipsis overflow-hidden"
-                        >
-                            {post.data.title}
-                        </div>
+		<!-- Tags -->
+		{#if allTags.length > 0}
+			<div class="space-y-2 pt-3 border-t border-[var(--border)]">
+				<span class="text-xs font-bold text-[var(--ink-secondary)]">标签</span>
+				<div class="flex flex-wrap gap-1.5">
+					{#each allTags as [tag, count]}
+						<button
+							type="button"
+							on:click={() => selectTag(tag)}
+							class="text-xs font-mono px-2.5 py-1 rounded-md border transition-colors cursor-pointer"
+							class:bg-[var(--accent)]={selectedTag === tag}
+							class:text-white={selectedTag === tag}
+							class:border-[var(--accent)]={selectedTag === tag}
+							class:bg-[var(--bg-subtle)]={selectedTag !== tag}
+							class:text-[var(--ink-secondary)]={selectedTag !== tag}
+							class:border-[var(--border)]={selectedTag !== tag}
+						>
+							#{tag}
+							<span class="opacity-65 ml-0.5">{count}</span>
+						</button>
+					{/each}
+				</div>
+			</div>
+		{/if}
+	</div>
 
-                        <!-- tag list -->
-                        <div
-                                class="hidden md:block md:w-[15%] text-left text-sm transition
-                     whitespace-nowrap text-ellipsis overflow-hidden text-30"
-                        >
-                            {formatTag(post.data.tags)}
-                        </div>
-                    </div>
-                </a>
-            {/each}
-        </div>
-    {/each}
+	<!-- Timeline List -->
+	{#if groupedByYear.length === 0}
+		<div class="tea-card p-12 text-center">
+			<p class="text-base font-semibold text-[var(--ink)] mb-1">没有匹配的文章</p>
+			<p class="text-xs text-[var(--ink-muted)] mb-4">试试切换分类、标签或清空关键词</p>
+			<button
+				type="button"
+				on:click={clearFilters}
+				class="tea-pill tea-pill-active cursor-pointer"
+			>
+				查看全部文章
+			</button>
+		</div>
+	{:else}
+		<div class="space-y-8">
+			{#each groupedByYear as [year, posts]}
+				<section>
+					<div class="flex items-baseline gap-3 mb-3">
+						<h2 class="font-mono text-2xl font-bold text-[var(--ink)] tracking-tight">
+							{year}
+						</h2>
+						<span class="font-mono text-xs text-[var(--ink-muted)]">
+							{posts.length} 篇
+						</span>
+						<div class="flex-1 h-px bg-[var(--border)]"></div>
+					</div>
+
+					<div class="tea-card divide-y divide-[var(--border)] overflow-hidden">
+						{#each posts as post}
+							<a
+								href={getPostUrlBySlug(post.id)}
+								class="group flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-5 py-3.5 hover:bg-[var(--surface-hover)] transition-colors"
+							>
+								<div class="flex items-baseline gap-4 min-w-0">
+									<time class="font-mono text-xs text-[var(--ink-muted)] shrink-0">
+										{formatMonthDay(post.data.published)}
+									</time>
+									<span class="text-[0.96rem] font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors truncate">
+										{post.data.title}
+									</span>
+								</div>
+
+								<div class="flex items-center gap-2 shrink-0 pl-14 sm:pl-0">
+									{#if post.data.category}
+										<span class="text-[0.72rem] px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)]">
+											{post.data.category}
+										</span>
+									{/if}
+									{#each (post.data.tags || []).slice(0, 2) as tag}
+										<span class="hidden md:inline text-[0.7rem] font-mono text-[var(--ink-muted)]">
+											#{tag}
+										</span>
+									{/each}
+								</div>
+							</a>
+						{/each}
+					</div>
+				</section>
+			{/each}
+		</div>
+	{/if}
 </div>

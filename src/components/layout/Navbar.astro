@@ -1,63 +1,18 @@
 ---
-import { Picture } from "astro:assets";
-import * as path from "node:path";
-import type { ImageMetadata } from "astro";
 import { Icon } from "astro-icon/components";
-import DisplaySettings from "@/components/controls/DisplaySettingsIntegrated.svelte";
-import LightDarkSwitch from "@/components/controls/LightDarkSwitch.svelte";
-import Search from "@/components/controls/Search.svelte";
-import MusicPlayer from "@/components/features/MusicPlayer.astro";
-import { backgroundWallpaper, navBarConfig, siteConfig } from "@/config";
-import { musicPlayerConfig } from "@/config/musicConfig";
+import MusicMiniPlayer from "@/components/features/MusicMiniPlayer.svelte";
+import SearchModal from "@/components/features/SearchModal.svelte";
+import {
+	musicPlayerConfig,
+	navBarConfig,
+	profileConfig,
+	siteConfig,
+} from "@/config";
 import { LinkPresets } from "@/constants/link-presets";
-import I18nKey from "@/i18n/i18nKey";
-import { i18n } from "@/i18n/translation";
 import { LinkPreset, type NavBarLink } from "@/types/config";
-import { getFallbackFormat, getImageFormats } from "@/utils/image-utils";
-import { isHomePage } from "@/utils/layout-utils";
 import { url } from "@/utils/url-utils";
-import DropdownMenu from "./DropdownMenu.astro";
-import NavMenuPanel from "./NavMenuPanel.astro";
 
-const className = Astro.props.class;
-
-// 获取导航栏透明模式配置
-const navbarTransparentMode =
-	backgroundWallpaper.mode === "banner"
-		? backgroundWallpaper.banner?.navbar?.transparentMode || "semi"
-		: "semi";
-
-// 获取导航栏毛玻璃效果配置
-const navbarEnableBlur =
-	backgroundWallpaper.mode === "banner"
-		? (backgroundWallpaper.banner?.navbar?.enableBlur ?? true)
-		: false;
-
-// 获取导航栏模糊度
-const navbarBlur =
-	backgroundWallpaper.mode === "banner"
-		? (backgroundWallpaper.banner?.navbar?.blur ?? 20)
-		: 0;
-
-// 获取导航栏标题，如果没有设置则使用 siteConfig.title
-const navbarTitle = siteConfig.navbar.title || siteConfig.title;
-
-// 获取导航栏宽度配置
-const navbarWidthFull = siteConfig.navbar.widthFull ?? false;
-const navbarMenuAlign = siteConfig.navbar.menuAlign ?? "center";
-const isNavbarMenuCentered = navbarMenuAlign === "center";
-
-// 检查是否为首页
-const isHomePageCheck = isHomePage(Astro.url.pathname);
-
-// 检查是否有任何显示设置可用
-const showThemeColor = !siteConfig.themeColor.fixed;
-const isWallpaperSwitchable = backgroundWallpaper.switchable ?? true;
-const allowLayoutSwitch = siteConfig.postListLayout.allowSwitch;
-const hasDisplaySettings =
-	showThemeColor || isWallpaperSwitchable || allowLayoutSwitch;
-
-let links: NavBarLink[] = navBarConfig.links.map(
+const rawLinks: NavBarLink[] = navBarConfig.links.map(
 	(item: NavBarLink | LinkPreset): NavBarLink => {
 		if (typeof item === "number") {
 			return LinkPresets[item];
@@ -66,294 +21,373 @@ let links: NavBarLink[] = navBarConfig.links.map(
 	},
 );
 
-// 处理导航栏 Logo 图片
-const logoValue = siteConfig.navbar.logo?.value || "";
-const isLocalSrcLogo =
-	siteConfig.navbar.logo?.type === "image" &&
-	logoValue &&
-	!logoValue.startsWith("/") &&
-	!logoValue.startsWith("http");
-let logoImg: ImageMetadata | null = null;
+const hasScheduleLink = rawLinks.some(
+	(link) => link.url === "/schedule/" || link.url === "/schedule",
+);
 
-if (isLocalSrcLogo) {
-	const files = import.meta.glob<ImageMetadata>(
-		"../../**/*.{png,jpg,jpeg,webp,avif,gif,svg}",
-		{ import: "default" },
-	);
-	const normalizedPath = path
-		.normalize(path.join("../../", logoValue))
-		.replace(/\\/g, "/");
-	const file = files[normalizedPath];
-	if (file) {
-		logoImg = await file();
-	}
-}
+const links: NavBarLink[] = hasScheduleLink
+	? rawLinks
+	: [
+			...rawLinks.slice(0, 2),
+			{
+				name: "课表",
+				url: "/schedule/",
+				icon: "material-symbols:calendar-month-outline",
+			},
+			...rawLinks.slice(2),
+		];
+
+const avatarSrc =
+	siteConfig.navbar.logo?.value ||
+	profileConfig.avatar ||
+	"/assets/images/avatar.webp";
 ---
-<div id="navbar" class="z-50" style={`--navbar-glass-blur: ${navbarBlur}px;`} data-transparent-mode={navbarTransparentMode} data-enable-blur={String(navbarEnableBlur)} data-is-home={isHomePageCheck} data-full-width={navbarWidthFull}>
-    <div class:list={[
-        className,
-        "overflow-visible! h-18 px-4"
-    ]}>
-        <div class="mx-auto h-full w-full max-w-(--page-width) grid grid-cols-[auto_minmax(0,1fr)_auto] items-center">
-            <a href={url('/')} class="btn-plain scale-animation rounded-lg h-13 px-5 font-bold active:scale-95">
-                <div class:list={[
-                    "flex flex-row items-center text-md",
-                    siteConfig.navbar.followTheme ? "text-(--primary)" : "dark:text-white text-black"
-                ]}>
-                                    {siteConfig.navbar.logo?.type === "icon" ? (
-                                        <Icon name={siteConfig.navbar.logo.value || "material-symbols:home-pin-outline"} class="text-[1.75rem] mb-1 mr-2" />
-                                    ) : siteConfig.navbar.logo?.type === "image" && logoImg ? (
-                                        <Picture
-                                            src={logoImg}
-                                            alt={siteConfig.navbar.logo.alt || siteConfig.title}
-                                            class="h-7 w-7 mb-1 mr-2 object-contain"
-                                            formats={getImageFormats()}
-                                            fallbackFormat={getFallbackFormat()}
-                                            widths={[28, 56]}
-                                            loading="eager"
-                                            fetchpriority="high"
-                                        />
-                                    ) : siteConfig.navbar.logo?.type === "image" ? (
-                                        <img src={url(siteConfig.navbar.logo.value)} alt={siteConfig.navbar.logo.alt || siteConfig.title} class="h-7 w-7 mb-1 mr-2 object-contain" fetchpriority="high" />
-                                    ) : siteConfig.navbar.logo?.type === "url" ? (
-                                        <img src={siteConfig.navbar.logo.value} alt={siteConfig.navbar.logo.alt || siteConfig.title} class="h-7 w-7 mb-1 mr-2 object-contain" fetchpriority="high" />
-                                    ) : (
-                                        <Icon name="material-symbols:home-pin-outline" class="text-[1.75rem] mb-1 mr-2" />
-                                    )}
-                    {navbarTitle}
-                </div>
-            </a>
-            <div class:list={[
-                "hidden lg:flex items-center space-x-1 col-start-2",
-                isNavbarMenuCentered
-                    ? "justify-center"
-                    : "justify-start pl-2"
-            ]}>
-                {links.map((l) => {
-                    return <DropdownMenu link={l} />;
-                })}
-            </div>
-            <div class="flex col-start-3 justify-self-end">
-                <!--<SearchPanel client:load>-->
-                <Search
-                    client:load
-                />
-                {musicPlayerConfig.showInNavbar && (
-                    <button aria-label={i18n(I18nKey.music)} class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="music-player-switch">
-                        <Icon name="material-symbols:music-note-rounded" class="text-[1.25rem]"></Icon>
-                    </button>
-                )}
-                {hasDisplaySettings && (
-                        <button aria-label="Display Settings" class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="display-settings-switch">
-                            <Icon name="material-symbols:palette-outline" class="text-[1.25rem]"></Icon>
-                        </button>
-                )}
-                {/* @ts-ignore */}
-                <LightDarkSwitch client:load></LightDarkSwitch>
-                <button aria-label="Menu" name="Nav Menu" class="btn-plain scale-animation rounded-lg w-11 h-11 active:scale-90 lg:hidden!" id="nav-menu-switch">
-                    <Icon name="material-symbols:menu-rounded" class="text-[1.25rem]"></Icon>
-                </button>
-            </div>
-        </div>
-        {musicPlayerConfig.showInNavbar && (
-            <div id="music-nav-panel" class="float-panel float-panel-closed absolute transition-all right-16 p-2 pt-4.5 w-80 z-50">
-                <MusicPlayer />
-            </div>
-        )}
-        <NavMenuPanel links={links}></NavMenuPanel>
-        <DisplaySettings client:load></DisplaySettings>
-    </div>
-</div>
+
+<header
+	transition:persist="tea-navbar"
+	class="sticky top-0 z-50 w-full backdrop-blur-md bg-[var(--surface-glass)] border-b border-[var(--border)] transition-colors"
+>
+	<div class="tea-shell h-15 flex items-center justify-between gap-4">
+		<!-- Brand -->
+		<a
+			href={url("/")}
+			class="flex items-center gap-2.5 group shrink-0"
+			aria-label={siteConfig.title}
+		>
+			<img
+				src={avatarSrc.startsWith("/") ? url(avatarSrc) : avatarSrc}
+				alt={siteConfig.navbar.logo?.alt || siteConfig.title}
+				width="32"
+				height="32"
+				decoding="async"
+				class="w-8 h-8 rounded-full object-cover ring-1 ring-[var(--border-strong)] group-hover:ring-[var(--accent-vivid)] transition-all"
+			/>
+			<span
+				class="font-bold text-[0.98rem] tracking-tight text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors"
+			>
+				{siteConfig.navbar.title || siteConfig.title}
+			</span>
+		</a>
+
+		<!-- Desktop Navigation -->
+		<nav aria-label="主导航" class="hidden md:flex items-center gap-1">
+			{
+				links.map((item) => {
+					const hasChildren = item.children && item.children.length > 0;
+
+					if (hasChildren) {
+						return (
+							<div class="relative group">
+								<button
+									type="button"
+									class="px-3 py-1.5 rounded-lg text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-colors inline-flex items-center gap-1 cursor-pointer"
+								>
+									<span>{item.name}</span>
+									<svg
+										class="w-3.5 h-3.5 text-[var(--ink-muted)] transition-transform group-hover:rotate-180"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+									>
+										<path d="M6 9l6 6 6-6" />
+									</svg>
+								</button>
+								<div class="absolute left-0 top-full pt-2 opacity-0 invisible translate-y-1 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 transition-all duration-150 z-50">
+									<div class="min-w-44 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-md)] p-1.5">
+										{item.children?.map((child) => {
+											const resolved =
+												typeof child === "number" ? LinkPresets[child] : child;
+											return (
+												<a
+													href={
+														resolved.external ? resolved.url : url(resolved.url)
+													}
+													target={resolved.external ? "_blank" : undefined}
+													rel={
+														resolved.external
+															? "noopener noreferrer"
+															: undefined
+													}
+													class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:bg-[var(--bg-subtle)] transition-colors"
+												>
+													<span class="flex items-center gap-2">
+														{resolved.icon && (
+															<Icon name={resolved.icon} class="text-base" />
+														)}
+														<span>{resolved.name}</span>
+													</span>
+													{resolved.external && (
+														<svg
+															class="w-3 h-3 text-[var(--ink-faint)]"
+															viewBox="0 0 24 24"
+															fill="none"
+															stroke="currentColor"
+															stroke-width="2"
+														>
+															<path d="M7 17L17 7M7 7h10v10" />
+														</svg>
+													)}
+												</a>
+											);
+										})}
+									</div>
+								</div>
+							</div>
+						);
+					}
+
+					const linkHref = item.external ? item.url : url(item.url);
+
+					return (
+						<a
+							href={linkHref}
+							data-nav-link={!item.external ? linkHref : undefined}
+							target={item.external ? "_blank" : undefined}
+							rel={item.external ? "noopener noreferrer" : undefined}
+							class="tea-nav-link px-3 py-1.5 rounded-lg text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-colors"
+						>
+							{item.name}
+						</a>
+					);
+				})
+			}
+		</nav>
+
+		<!-- Right Action Bar -->
+		<div class="flex items-center gap-1">
+			<!-- Popup Search Modal Trigger -->
+			<SearchModal client:idle />
+
+			<!-- Compact Music Player (hydrated when browser is idle) -->
+			{
+				musicPlayerConfig.showInNavbar && (
+					<MusicMiniPlayer client:idle />
+				)
+			}
+
+			<!-- Miyuki-Style Animated Theme Toggle (Feathered Bloom + Sun/Moon Morph) -->
+			<button
+				id="tea-theme-toggle"
+				type="button"
+				aria-label="切换明暗主题"
+				title="切换亮色 / 暗色模式"
+				class="tea-theme-btn w-9 h-9 rounded-lg border border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-[transform,background-color,border-color,color] duration-150 active:scale-92 flex items-center justify-center cursor-pointer"
+			>
+				<svg
+					class="tea-theme-svg w-[17px] h-[17px]"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<!-- Sun core + rays (visible in light mode) -->
+					<g class="tea-sun-group">
+						<circle cx="12" cy="12" r="4.2" />
+						<path d="M12 2.75v2.1M12 19.15v2.1M4.75 12h-2M21.25 12h-2M6.85 6.85l-1.48-1.48M18.63 18.63l-1.48-1.48M17.15 6.85l1.48-1.48M5.37 18.63l1.48-1.48" />
+					</g>
+					<!-- Crescent moon (visible in dark mode) -->
+					<path
+						class="tea-moon-path"
+						d="M20.4 13.3A8.2 8.2 0 1 1 10.7 3.6a6.4 6.4 0 0 0 9.7 9.7Z"
+					/>
+				</svg>
+			</button>
+
+			<!-- Mobile Menu Toggle -->
+			<button
+				id="tea-mobile-menu-btn"
+				type="button"
+				aria-label="打开菜单"
+				aria-expanded="false"
+				class="md:hidden w-9 h-9 rounded-lg border border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+			>
+				<svg
+					class="w-5 h-5"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+				>
+					<path d="M4 7h16M4 12h16M4 17h16"></path>
+				</svg>
+			</button>
+		</div>
+	</div>
+
+	<!-- Animated Mobile Drawer -->
+	<div
+		id="tea-mobile-drawer"
+		data-open="false"
+		class="tea-accordion-body md:hidden border-t border-transparent data-[open=true]:border-[var(--border)] bg-[var(--surface)]"
+	>
+		<div class="tea-accordion-inner">
+		<div class="tea-shell py-3 flex flex-col gap-1">
+			{
+				links.map((item) => {
+					const hasChildren = item.children && item.children.length > 0;
+					if (hasChildren) {
+						return (
+							<div class="pt-1 mt-1 border-t border-[var(--border)]">
+								<div class="px-3 py-1 text-xs font-medium text-[var(--ink-muted)]">
+									{item.name}
+								</div>
+								<div class="flex flex-wrap gap-1.5 px-2 py-1">
+									{item.children?.map((child) => {
+										const resolved =
+											typeof child === "number" ? LinkPresets[child] : child;
+										return (
+											<a
+												href={
+													resolved.external ? resolved.url : url(resolved.url)
+												}
+												target={resolved.external ? "_blank" : undefined}
+												rel={
+													resolved.external ? "noopener noreferrer" : undefined
+												}
+												class="tea-pill"
+											>
+												{resolved.icon && (
+													<Icon name={resolved.icon} class="text-sm" />
+												)}
+												<span>{resolved.name}</span>
+											</a>
+										);
+									})}
+								</div>
+							</div>
+						);
+					}
+
+					const linkHref = item.external ? item.url : url(item.url);
+
+					return (
+						<a
+							href={linkHref}
+							data-nav-link={!item.external ? linkHref : undefined}
+							target={item.external ? "_blank" : undefined}
+							rel={item.external ? "noopener noreferrer" : undefined}
+							class="tea-nav-link px-3 py-2 rounded-lg text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] transition-colors"
+						>
+							{item.name}
+						</a>
+					);
+				})
+			}
+		</div>
+		</div>
+	</div>
+</header>
+
+<style>
+	.tea-nav-link.is-active {
+		color: var(--accent);
+		background-color: var(--accent-soft);
+	}
+
+	.tea-sun-group,
+	.tea-moon-path {
+		transform-origin: 12px 12px;
+		transition:
+			transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+			opacity 0.28s ease;
+	}
+
+	/* Light mode: show sun, hide moon */
+	.tea-sun-group {
+		opacity: 1;
+		transform: rotate(0deg) scale(1);
+		color: var(--amber);
+	}
+
+	.tea-moon-path {
+		opacity: 0;
+		transform: rotate(-45deg) scale(0.55);
+		color: var(--slate);
+	}
+
+	/* Dark mode: morph smoothly to moon */
+	:global(html.dark) .tea-sun-group {
+		opacity: 0;
+		transform: rotate(65deg) scale(0.45);
+	}
+
+	:global(html.dark) .tea-moon-path {
+		opacity: 1;
+		transform: rotate(0deg) scale(1);
+		color: var(--amber-vivid);
+	}
+</style>
 
 <script>
-function loadButtonScript() {
-    let settingBtn = document.getElementById("display-settings-switch");
-    if (settingBtn) {
-        settingBtn.onclick = function () {
-            let settingPanel = document.getElementById("display-setting");
-            if (settingPanel) {
-                settingPanel.classList.toggle("float-panel-closed");
-            }
-        };
-    }
+	function syncNavbarState() {
+		const path = window.location.pathname;
+		document.querySelectorAll<HTMLAnchorElement>("[data-nav-link]").forEach((el) => {
+			const href = el.dataset.navLink || "";
+			const active =
+				href === "/"
+					? path === "/" || /^\/\d+\/?$/.test(path)
+					: path.startsWith(href);
+			el.classList.toggle("is-active", active);
+		});
 
-    let menuBtn = document.getElementById("nav-menu-switch");
-    if (menuBtn) {
-        menuBtn.onclick = function () {
-            let menuPanel = document.getElementById("nav-menu-panel");
-            if (menuPanel) {
-                menuPanel.classList.toggle("float-panel-closed");
-            }
-        };
-    }
+		// Close mobile drawer smoothly on route change
+		const drawer = document.getElementById("tea-mobile-drawer");
+		const mobileBtn = document.getElementById("tea-mobile-menu-btn");
+		if (drawer && mobileBtn) {
+			drawer.dataset.open = "false";
+			mobileBtn.setAttribute("aria-expanded", "false");
+		}
 
-    let musicBtn = document.getElementById("music-player-switch");
-    if (musicBtn) {
-        musicBtn.onclick = function () {
-            let musicPanel = document.getElementById("music-nav-panel");
-            if (musicPanel) {
-                musicPanel.classList.toggle("float-panel-closed");
-            }
-        };
-    }
+		// Sync theme toggle accessible label
+		const toggleBtn = document.getElementById("tea-theme-toggle");
+		if (toggleBtn) {
+			const isDark = document.documentElement.classList.contains("dark");
+			toggleBtn.title = isDark ? "切换到亮色模式" : "切换到暗色模式";
+			toggleBtn.setAttribute("aria-pressed", String(isDark));
+		}
+	}
 
-    let themeSwitchBtn = document.getElementById("scheme-switch");
-    if (themeSwitchBtn) {
-        themeSwitchBtn.onclick = function () {
-            let themePanel = document.getElementById("theme-mode-panel");
-            if (themePanel) {
-                themePanel.classList.toggle("float-panel-closed");
-            }
-        };
-    }
+	function bindNavbarOnce() {
+		const toggleBtn = document.getElementById("tea-theme-toggle");
+		const mobileBtn = document.getElementById("tea-mobile-menu-btn");
+		const drawer = document.getElementById("tea-mobile-drawer");
 
-    document.addEventListener("click", function(event) {
-        const panels = ["display-setting", "nav-menu-panel", "music-nav-panel", "theme-mode-panel"];
-        const buttons = ["display-settings-switch", "nav-menu-switch", "music-player-switch", "scheme-switch"];
+		if (toggleBtn && !toggleBtn.dataset.bound) {
+			toggleBtn.dataset.bound = "true";
+			toggleBtn.addEventListener("click", (e) => {
+				const isDark =
+					(window as any).__teaIsDark?.() ??
+					document.documentElement.classList.contains("dark");
+				const next = isDark ? "light" : "dark";
+				const hasPointer = e.clientX !== 0 || e.clientY !== 0;
+				const origin = hasPointer
+					? { x: e.clientX, y: e.clientY, el: toggleBtn }
+					: toggleBtn;
+				(window as any).__teaSetTheme?.(next, origin);
+				syncNavbarState();
+			});
+		}
 
-        panels.forEach((id, index) => {
-            const panel = document.getElementById(id);
-            const button = document.getElementById(buttons[index]);
-            if (panel && button && !panel.classList.contains("float-panel-closed")) {
-                if (event.target instanceof Node && !panel.contains(event.target) && !button.contains(event.target)) {
-                    panel.classList.add("float-panel-closed");
-                }
-            }
-        });
-    });
-}
+		if (mobileBtn && drawer && !mobileBtn.dataset.bound) {
+			mobileBtn.dataset.bound = "true";
+			mobileBtn.addEventListener("click", () => {
+				const expanded = mobileBtn.getAttribute("aria-expanded") === "true";
+				mobileBtn.setAttribute("aria-expanded", String(!expanded));
+				drawer.dataset.open = String(!expanded);
+			});
+		}
+	}
 
-loadButtonScript();
-
-// 为semifull模式添加滚动检测逻辑
-function initSemifullScrollDetection() {
-    const navbar = document.getElementById('navbar');
-    if (!navbar) return;
-
-    const transparentMode = navbar.getAttribute('data-transparent-mode');
-    if (transparentMode !== 'semifull') return;
-
-    // 无论首页/非首页，semifull 都由滚动位置决定是否进入 scrolled 状态
-    // 先移除之前的滚动监听器，避免重复绑定
-    if (window.semifullScrollHandler) {
-        window.removeEventListener('scroll', window.semifullScrollHandler as () => void);
-        window.semifullScrollHandler = undefined;
-    }
-
-    // 初始状态不强制加 scrolled，保持透明；滚动后再切换
-    navbar.classList.remove('scrolled');
-
-    let ticking = false;
-
-    function updateNavbarState() {
-        if (document.documentElement.classList.contains('is-page-transitioning')) {
-            navbar!.classList.remove('scrolled');
-            ticking = false;
-            return;
-        }
-
-        const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-        const threshold = 50; // 滚动阈值，可以根据需要调整
-        // 使用批量DOM操作优化性能
-        if (scrollTop > threshold) {
-            navbar!.classList.add('scrolled');
-        } else {
-            navbar!.classList.remove('scrolled');
-        }
-
-        ticking = false;
-    }
-
-    function requestTick() {
-        if (!ticking) {
-            requestAnimationFrame(updateNavbarState);
-            ticking = true;
-        }
-    }
-
-    // 移除之前的滚动事件监听器（如果存在）
-    if (window.semifullScrollHandler) {
-        window.removeEventListener('scroll', window.semifullScrollHandler as () => void);
-    }
-
-    // 保存新的事件处理器引用
-    window.semifullScrollHandler = requestTick as unknown as (() => void);
-
-    // 监听滚动事件
-    window.addEventListener('scroll', requestTick, { passive: true });
-
-    // 初始化状态
-    updateNavbarState();
-}
-
-// 将函数暴露到全局对象，供页面切换时调用
-window.initSemifullScrollDetection = initSemifullScrollDetection;
-
-// 页面加载完成后初始化滚动检测
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initSemifullScrollDetection);
-} else {
-    initSemifullScrollDetection();
-}
+	bindNavbarOnce();
+	syncNavbarState();
+	document.addEventListener("astro:page-load", () => {
+		bindNavbarOnce();
+		syncNavbarState();
+	});
+	window.addEventListener("tea:theme-change", syncNavbarState);
 </script>
-
-{
-    import.meta.env.PROD && (
-        <script is:inline data-swup-ignore-script define:vars={{ scriptUrl: url('/pagefind/pagefind.js') }}>
-            // 延迟加载 pagefind：只在用户需要搜索时才加载，减少未使用的 JS
-            let pagefindLoading = false;
-            async function loadPagefind() {
-                if (pagefindLoading || window.pagefind) return;
-                pagefindLoading = true;
-                try {
-                    const response = await fetch(scriptUrl, { method: 'HEAD' });
-                    if (!response.ok) {
-                        throw new Error(`Pagefind script not found: ${response.status}`);
-                    }
-                    const pagefind = await import(scriptUrl);
-                    await pagefind.options({
-                        excerptLength: 20
-                    });
-                    window.pagefind = pagefind;
-                    document.dispatchEvent(new CustomEvent('pagefindready'));
-                } catch (error) {
-                    console.error('Failed to load Pagefind:', error);
-                    window.pagefind = {
-                        search: () => Promise.resolve({ results: [] }),
-                        options: () => Promise.resolve(),
-                    };
-                    document.dispatchEvent(new CustomEvent('pagefindloaderror'));
-                }
-            }
-
-            // 监听搜索框交互事件来触发加载
-            function setupPagefindLazyLoad() {
-                // 搜索输入框聚焦时加载
-                document.addEventListener('focusin', function onFocus(e) {
-                    if (e.target && (e.target.id === 'search-input' || e.target.classList?.contains('pagefind-search-input'))) {
-                        loadPagefind();
-                    }
-                }, { once: true, passive: true });
-                // 搜索按钮点击时加载
-                document.addEventListener('click', function onClick(e) {
-                    const target = e.target.closest('[data-pagefind-trigger], .search-trigger, #search-toggle');
-                    if (target) {
-                        loadPagefind();
-                    }
-                }, { once: true, passive: true });
-                // 键盘快捷键触发搜索时加载 (如 / 或 Ctrl+K)
-                document.addEventListener('keydown', function onKey(e) {
-                    if (e.key === '/' || (e.ctrlKey && e.key === 'k') || (e.metaKey && e.key === 'k')) {
-                        loadPagefind();
-                    }
-                }, { once: true, passive: true });
-            }
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', setupPagefindLazyLoad);
-            } else {
-                setupPagefindLazyLoad();
-            }
-        </script>
-    )
-}

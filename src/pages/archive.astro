@@ -8,6 +8,6 @@ import { getSortedPostsList } from "@/utils/content-utils";
 const sortedPostsList = await getSortedPostsList();
 ---
 
-<MainGridLayout title={i18n(I18nKey.archive)}>
-  <ArchivePanel sortedPosts={sortedPostsList} client:only="svelte" />
+<MainGridLayout title={i18n(I18nKey.archive)} description="按时间、分类与标签浏览全部文章">
+	<ArchivePanel sortedPosts={sortedPostsList} client:load />
 </MainGridLayout>

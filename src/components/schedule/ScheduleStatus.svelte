@@ -1,284 +1,332 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+	import { onDestroy, onMount } from "svelte";
 
-  interface TimeSlot {
-    node: number;
-    startTime: string;
-    endTime: string;
-    timeTable: number;
-  }
+	interface TimeSlot {
+		node: number;
+		startTime: string;
+		endTime: string;
+		timeTable: number;
+	}
 
-  interface CourseSource {
-    id: number;
-    courseName: string;
-    color: string;
-    credit: number;
-    note: string;
-    tableId: number;
-  }
+	interface CourseSource {
+		id: number;
+		courseName: string;
+		color: string;
+		credit: number;
+		note: string;
+		tableId: number;
+	}
 
-  interface ScheduleItem {
-    id: number;
-    day: number;
-    startWeek: number;
-    endWeek: number;
-    startNode: number;
-    step: number;
-    room: string;
-    teacher: string;
-    type: number;
-    tableId: number;
-    level: number;
-    ownTime: boolean;
-    startTime: string;
-    endTime: string;
-  }
+	interface ScheduleItem {
+		id: number;
+		day: number;
+		startWeek: number;
+		endWeek: number;
+		startNode: number;
+		step: number;
+		room: string;
+		teacher: string;
+		type: number;
+		tableId: number;
+		level: number;
+		ownTime: boolean;
+		startTime: string;
+		endTime: string;
+	}
 
-  interface ScheduleConfig {
-    startDate: string;
-    maxWeek: number;
-    nodes: number;
-    showSat: boolean;
-    showSun: boolean;
-    tableName: string;
-  }
+	interface ScheduleConfig {
+		startDate: string;
+		maxWeek: number;
+		nodes: number;
+		showSat: boolean;
+		showSun: boolean;
+		tableName: string;
+	}
 
-  interface ScheduleData {
-    config: ScheduleConfig;
-    timeSlots: TimeSlot[];
-    sources: CourseSource[];
-    schedules: ScheduleItem[];
-  }
+	interface ScheduleData {
+		config: ScheduleConfig;
+		timeSlots: TimeSlot[];
+		sources: CourseSource[];
+		schedules: ScheduleItem[];
+	}
 
-  let scheduleData: ScheduleData | null = null;
-  let loading = true;
-  let currentWeek = 1;
-  let currentDay = 1;
-  let currentTimeMinutes = 0;
+	const DAY_NAMES = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
-  // 计算当前是第几周第几天
-  function calculateCurrentWeekAndDay() {
-    if (!scheduleData) return;
-    
-    const now = new Date();
-    const semesterStart = new Date(scheduleData.config.startDate.replace(/-/g, '/'));
-    const diffTime = now.getTime() - semesterStart.getTime();
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-    
-    currentWeek = Math.floor(diffDays / 7) + 1;
-    if (currentWeek < 1) currentWeek = 1;
-    if (currentWeek > scheduleData.config.maxWeek) currentWeek = scheduleData.config.maxWeek;
-    
-    currentDay = (now.getDay() + 6) % 7 + 1;
-    currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
-  }
+	let scheduleData: ScheduleData | null = null;
+	let loading = true;
+	let currentWeek = 1;
+	let currentDay = 1;
+	let currentTimeMinutes = 0;
+	let timer: ReturnType<typeof setInterval> | null = null;
 
-  // 获取时间槽信息
-  function getTimeSlot(node: number): TimeSlot | undefined {
-    return scheduleData?.timeSlots.find(t => t.node === node);
-  }
+	function cleanCourseName(name: string): string {
+		return name.replace(/[（(][^）)]+[）)]/g, "").trim() || name;
+	}
 
-  // 获取课程的开始和结束时间（分钟）
-  function getCourseTimeRange(schedule: ScheduleItem): { start: number; end: number } {
-    if (schedule.ownTime && schedule.startTime && schedule.endTime) {
-      const [startHour, startMin] = schedule.startTime.split(':').map(Number);
-      const [endHour, endMin] = schedule.endTime.split(':').map(Number);
-      return {
-        start: startHour * 60 + startMin,
-        end: endHour * 60 + endMin
-      };
-    }
-    
-    const startSlot = getTimeSlot(schedule.startNode);
-    const endSlot = getTimeSlot(schedule.startNode + schedule.step - 1);
-    
-    if (!startSlot || !endSlot) return { start: 0, end: 0 };
-    
-    const [startHour, startMin] = startSlot.startTime.split(':').map(Number);
-    const [endHour, endMin] = endSlot.endTime.split(':').map(Number);
-    
-    return {
-      start: startHour * 60 + startMin,
-      end: endHour * 60 + endMin
-    };
-  }
+	function calculateCurrentWeekAndDay() {
+		if (!scheduleData) return;
+		const now = new Date();
+		const semesterStart = new Date(
+			scheduleData.config.startDate.replace(/-/g, "/"),
+		);
+		const diffTime = now.getTime() - semesterStart.getTime();
+		const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
-  // 获取今日课程
-  function getTodayCourses() {
-    if (!scheduleData) return [];
-    
-    const result: Array<{
-      course: CourseSource;
-      schedule: ScheduleItem;
-      isCurrent: boolean;
-      isCompleted: boolean;
-      startMinutes: number;
-      endMinutes: number;
-    }> = [];
-    
-    scheduleData.schedules.forEach(schedule => {
-      if (schedule.day !== currentDay) return;
-      if (currentWeek < schedule.startWeek || currentWeek > schedule.endWeek) return;
-      
-      const course = scheduleData!.sources.find(c => c.id === schedule.id);
-      if (course) {
-        const { start, end } = getCourseTimeRange(schedule);
-        const isCurrent = currentTimeMinutes >= start && currentTimeMinutes < end;
-        const isCompleted = currentTimeMinutes >= end;
-        
-        result.push({
-          course,
-          schedule,
-          isCurrent,
-          isCompleted,
-          startMinutes: start,
-          endMinutes: end
-        });
-      }
-    });
-    
-    result.sort((a, b) => a.startMinutes - b.startMinutes);
-    return result;
-  }
+		currentWeek = Math.floor(diffDays / 7) + 1;
+		if (currentWeek < 1) currentWeek = 1;
+		if (currentWeek > scheduleData.config.maxWeek) {
+			currentWeek = scheduleData.config.maxWeek;
+		}
 
-  // 获取当前状态
-  function getCurrentStatus() {
-    const courses = getTodayCourses();
-    const currentCourse = courses.find(c => c.isCurrent);
-    
-    if (currentCourse) {
-      return {
-        type: 'current' as const,
-        course: currentCourse.course,
-        schedule: currentCourse.schedule,
-        progress: Math.round(((currentTimeMinutes - currentCourse.startMinutes) / (currentCourse.endMinutes - currentCourse.startMinutes)) * 100)
-      };
-    }
-    
-    // 找下一节课
-    const upcomingCourses = courses.filter(c => !c.isCompleted && !c.isCurrent);
-    if (upcomingCourses.length > 0) {
-      const nextCourse = upcomingCourses[0];
-      const minutesUntil = nextCourse.startMinutes - currentTimeMinutes;
-      return {
-        type: 'upcoming' as const,
-        course: nextCourse.course,
-        schedule: nextCourse.schedule,
-        minutesUntil
-      };
-    }
-    
-    // 今天没课了
-    if (courses.length === 0) {
-      return { type: 'no-class' as const };
-    }
-    
-    return { type: 'finished' as const };
-  }
+		currentDay = ((now.getDay() + 6) % 7) + 1;
+		currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
+	}
 
-  // 格式化时间
-  function formatTime(minutes: number): string {
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-  }
+	function getTimeSlot(node: number): TimeSlot | undefined {
+		return scheduleData?.timeSlots.find((t) => t.node === node);
+	}
 
-  // 加载数据
-  async function loadScheduleData() {
-    try {
-      const [configRes, timeRes, sourcesRes, mainRes] = await Promise.all([
-        fetch('/schedule/schedule_config.json'),
-        fetch('/schedule/schedule_time.json'),
-        fetch('/schedule/schedule_sources.json'),
-        fetch('/schedule/schedule_main.json')
-      ]);
+	function getCourseTimeRange(schedule: ScheduleItem): {
+		start: number;
+		end: number;
+		label: string;
+	} {
+		if (schedule.ownTime && schedule.startTime && schedule.endTime) {
+			const [sh, sm] = schedule.startTime.split(":").map(Number);
+			const [eh, em] = schedule.endTime.split(":").map(Number);
+			return {
+				start: sh * 60 + sm,
+				end: eh * 60 + em,
+				label: `${schedule.startTime}-${schedule.endTime}`,
+			};
+		}
 
-      const [config, timeSlots, sources, schedules] = await Promise.all([
-        configRes.json(),
-        timeRes.json(),
-        sourcesRes.json(),
-        mainRes.json()
-      ]);
+		const startSlot = getTimeSlot(schedule.startNode);
+		const endSlot = getTimeSlot(schedule.startNode + schedule.step - 1);
+		if (!startSlot || !endSlot) return { start: 0, end: 0, label: "" };
 
-      scheduleData = { config, timeSlots, sources, schedules };
-      calculateCurrentWeekAndDay();
-    } catch (error) {
-      console.error('Failed to load schedule data:', error);
-    } finally {
-      loading = false;
-    }
-  }
+		const [sh, sm] = startSlot.startTime.split(":").map(Number);
+		const [eh, em] = endSlot.endTime.split(":").map(Number);
+		return {
+			start: sh * 60 + sm,
+			end: eh * 60 + em,
+			label: `${startSlot.startTime}-${endSlot.endTime}`,
+		};
+	}
 
-  onMount(() => {
-    loadScheduleData();
-    const interval = setInterval(() => {
-      calculateCurrentWeekAndDay();
-    }, 60000);
-    return () => clearInterval(interval);
-  });
+	function getCurrentStatus() {
+		if (!scheduleData) return { type: "no-class" as const, totalToday: 0 };
+
+		const courses: Array<{
+			course: CourseSource;
+			schedule: ScheduleItem;
+			isCurrent: boolean;
+			isCompleted: boolean;
+			startMinutes: number;
+			endMinutes: number;
+			timeLabel: string;
+		}> = [];
+
+		scheduleData.schedules.forEach((schedule) => {
+			if (schedule.day !== currentDay) return;
+			if (currentWeek < schedule.startWeek || currentWeek > schedule.endWeek)
+				return;
+
+			const course = scheduleData!.sources.find((c) => c.id === schedule.id);
+			if (!course) return;
+
+			const { start, end, label } = getCourseTimeRange(schedule);
+			courses.push({
+				course,
+				schedule,
+				isCurrent: currentTimeMinutes >= start && currentTimeMinutes < end,
+				isCompleted: currentTimeMinutes >= end,
+				startMinutes: start,
+				endMinutes: end,
+				timeLabel: label,
+			});
+		});
+
+		courses.sort((a, b) => a.startMinutes - b.startMinutes);
+
+		const active = courses.find((c) => c.isCurrent);
+		if (active) {
+			const progress = Math.min(
+				100,
+				Math.max(
+					0,
+					Math.round(
+						((currentTimeMinutes - active.startMinutes) /
+							Math.max(1, active.endMinutes - active.startMinutes)) *
+							100,
+					),
+				),
+			);
+			return {
+				type: "current" as const,
+				course: active.course,
+				schedule: active.schedule,
+				timeLabel: active.timeLabel,
+				progress,
+				totalToday: courses.length,
+			};
+		}
+
+		const upcoming = courses.find((c) => !c.isCompleted && !c.isCurrent);
+		if (upcoming) {
+			return {
+				type: "upcoming" as const,
+				course: upcoming.course,
+				schedule: upcoming.schedule,
+				timeLabel: upcoming.timeLabel,
+				minutesUntil: upcoming.startMinutes - currentTimeMinutes,
+				totalToday: courses.length,
+			};
+		}
+
+		if (courses.length === 0) {
+			return { type: "no-class" as const, totalToday: 0 };
+		}
+
+		return { type: "finished" as const, totalToday: courses.length };
+	}
+
+	async function loadScheduleData() {
+		const cached = (window as any).__teaScheduleCache as
+			| ScheduleData
+			| undefined;
+		if (cached) {
+			scheduleData = cached;
+			calculateCurrentWeekAndDay();
+			loading = false;
+			return;
+		}
+
+		try {
+			const [configRes, timeRes, sourcesRes, mainRes] = await Promise.all([
+				fetch("/schedule/schedule_config.json"),
+				fetch("/schedule/schedule_time.json"),
+				fetch("/schedule/schedule_sources.json"),
+				fetch("/schedule/schedule_main.json"),
+			]);
+
+			const [config, timeSlots, sources, schedules] = await Promise.all([
+				configRes.json(),
+				timeRes.json(),
+				sourcesRes.json(),
+				mainRes.json(),
+			]);
+
+			scheduleData = { config, timeSlots, sources, schedules };
+			(window as any).__teaScheduleCache = scheduleData;
+			calculateCurrentWeekAndDay();
+		} catch (error) {
+			console.error("Failed to load schedule data:", error);
+		} finally {
+			loading = false;
+		}
+	}
+
+	onMount(() => {
+		loadScheduleData();
+		timer = setInterval(calculateCurrentWeekAndDay, 60000);
+	});
+
+	onDestroy(() => {
+		if (timer) clearInterval(timer);
+	});
+
+	$: status = scheduleData
+		? (currentTimeMinutes, currentWeek, currentDay, getCurrentStatus())
+		: null;
 </script>
 
-<a href="/schedule/" class="block p-3 mb-2">
-  <div class="flex items-center gap-2 mb-2">
-    <div class="w-8 h-8 rounded-lg bg-(--primary)/10 flex items-center justify-center">
-      <svg class="w-4 h-4 text-(--primary)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path fill="currentColor" d="M5 22q-.825 0-1.412-.587T3 20V6q0-.825.588-1.412T5 4h1V3q0-.425.288-.712T7 2t.713.288T8 3v1h8V3q0-.425.288-.712T17 2t.713.288T18 3v1h1q.825 0 1.413.588T21 6v14q0 .825-.587 1.413T19 22zm0-2h14V10H5zM5 8h14V6H5zm0 0V6zm7 6q-.425 0-.712-.288T11 13t.288-.712T12 12t.713.288T13 13t-.288.713T12 14m-4.712-.288Q7 13.426 7 13t.288-.712T8 12t.713.288T9 13t-.288.713T8 14t-.712-.288M16 14q-.425 0-.712-.288T15 13t.288-.712T16 12t.713.288T17 13t-.288.713T16 14m-4 4q-.425 0-.712-.288T11 17t.288-.712T12 16t.713.288T13 17t-.288.713T12 18m-4.712-.288Q7 17.426 7 17t.288-.712T8 16t.713.288T9 17t-.288.713T8 18t-.712-.288M16 18q-.425 0-.712-.288T15 17t.288-.712T16 16t.713.288T17 17t-.288.713T16 18"></path>
-      </svg>
-    </div>
-    <h2 class="text-base font-semibold text-(--btn-content)">上课状态</h2>
-  </div>
+<a
+	href="/schedule/"
+	class="tea-card tea-card-interactive group block p-5 relative overflow-hidden"
+>
+	<div class="flex items-center justify-between gap-2 mb-3">
+		<div class="flex items-center gap-1.5 min-w-0">
+			<span
+				class="w-2 h-2 rounded-full shrink-0"
+				class:bg-[var(--rose-vivid)]={status?.type === "current"}
+				class:animate-pulse={status?.type === "current"}
+				class:bg-[var(--amber-vivid)]={status?.type === "upcoming"}
+				class:bg-[var(--sage-vivid)]={status?.type === "no-class" || status?.type === "finished"}
+				class:bg-[var(--ink-faint)]={loading}
+			></span>
+			<span class="text-xs font-semibold text-[var(--ink-secondary)] whitespace-nowrap truncate">
+				课表 · 第{currentWeek}周 {DAY_NAMES[currentDay - 1]}
+			</span>
+		</div>
+		<span
+			class="text-xs font-medium text-[var(--sage)] inline-flex items-center gap-0.5 whitespace-nowrap shrink-0 group-hover:translate-x-0.5 transition-transform"
+		>
+			详情
+			<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+				<path d="M9 18l6-6-6-6"></path>
+			</svg>
+		</span>
+	</div>
 
-  {#if loading}
-    <div class="flex items-center justify-center py-8">
-      <div class="animate-spin rounded-full h-6 w-6 border-2 border-(--primary) border-t-transparent"></div>
-    </div>
-  {:else}
-    {@const status = getCurrentStatus()}
-    
-    <div class="text-left py-2">
-      {#if status.type === 'current'}
-        <!-- 正在上课 -->
-        <p class="text-lg font-semibold text-(--btn-content) mb-1">正在上课</p>
-        <p class="text-sm text-neutral-500 dark:text-neutral-400">{status.course.courseName}</p>
-        <div class="mt-2 max-w-[200px]">
-          <div class="h-1.5 w-full bg-neutral-100 dark:bg-neutral-800 rounded-full overflow-hidden">
-            <div class="h-full bg-(--primary) rounded-full transition-all duration-500" style="width: {status.progress}%"></div>
-          </div>
-          <p class="text-xs text-neutral-400 mt-1">已进行 {status.progress}%</p>
-        </div>
-        
-      {:else if status.type === 'upcoming'}
-        <!-- 即将上课 -->
-        <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-(--primary)/10 flex items-center justify-center">
-          <svg class="w-8 h-8 text-(--primary)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 16 14"></polyline>
-          </svg>
-        </div>
-        <p class="text-lg font-semibold text-(--btn-content) mb-1">距离上课还有 {status.minutesUntil} 分钟</p>
-        <p class="text-sm text-neutral-500 dark:text-neutral-400">{status.course.courseName}</p>
-      {:else if status.type === 'no-class'}
-        <!-- 今天没课 -->
-        <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center">
-          <svg class="w-8 h-8 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-          </svg>
-        </div>
-        <p class="text-lg font-semibold text-(--btn-content) mb-1">今天没课啦</p>
-        <p class="text-sm text-neutral-400">好好休息~</p>
-        
-      {:else}
-        <!-- 今日课程已结束 -->
-        <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center">
-          <svg class="w-8 h-8 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-            <polyline points="22 4 12 14.01 9 11.01"></polyline>
-          </svg>
-        </div>
-        <p class="text-lg font-semibold text-(--btn-content) mb-1">今天的课上完啦</p>
-        <p class="text-sm text-neutral-400">辛苦啦，好好休息~</p>
-      {/if}
-    </div>
-
-  {/if}
+	{#if loading}
+		<div class="py-3 flex items-center gap-2 text-xs text-[var(--ink-muted)]">
+			<span class="w-3.5 h-3.5 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin"></span>
+			<span>正在读取皮梦的课表…</span>
+		</div>
+	{:else if status?.type === "current"}
+		<div class="space-y-2">
+			<div class="flex items-baseline justify-between gap-2">
+				<p class="text-base font-bold text-[var(--ink)] truncate">
+					正在上 · {cleanCourseName(status.course.courseName)}
+				</p>
+				<span class="font-mono text-xs text-[var(--warm)] shrink-0">
+					{status.progress}%
+				</span>
+			</div>
+			<p class="text-xs text-[var(--ink-muted)] flex flex-wrap items-center gap-x-2">
+				<span class="font-mono">{status.timeLabel}</span>
+				{#if status.schedule.room}
+					<span>· {status.schedule.room}</span>
+				{/if}
+			</p>
+			<div class="h-1.5 w-full rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+				<div
+					class="h-full rounded-full bg-[var(--warm)] transition-all duration-500"
+					style="width: {status.progress}%"
+				></div>
+			</div>
+		</div>
+	{:else if status?.type === "upcoming"}
+		<div class="space-y-1">
+			<p class="text-base font-bold text-[var(--ink)] truncate">
+				{status.minutesUntil < 60
+					? `${status.minutesUntil} 分钟后上课`
+					: `下节 · ${status.timeLabel.split("-")[0]}`}
+			</p>
+			<p class="text-xs text-[var(--ink-secondary)] truncate">
+				{cleanCourseName(status.course.courseName)}
+				{#if status.schedule.room}
+					<span class="text-[var(--ink-muted)]"> · {status.schedule.room}</span>
+				{/if}
+			</p>
+			<p class="text-[0.72rem] text-[var(--ink-muted)] pt-0.5">
+				请在我没课的时候找我喵
+			</p>
+		</div>
+	{:else if status?.type === "no-class"}
+		<div class="space-y-1">
+			<p class="text-base font-bold text-[var(--ink)]">今天没课，随时可抓</p>
+			<p class="text-xs text-[var(--ink-muted)]">
+				皮梦今天全天空闲，来看看本周课表安排吧
+			</p>
+		</div>
+	{:else}
+		<div class="space-y-1">
+			<p class="text-base font-bold text-[var(--ink)]">今日课程已全部结束</p>
+			<p class="text-xs text-[var(--ink-muted)]">
+				今天共 {status?.totalToday ?? 0} 节课已上完，现在有空喵~
+			</p>
+		</div>
+	{/if}
 </a>

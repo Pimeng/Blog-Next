@@ -1,0 +1,257 @@
+---
+import type { MarkdownHeading } from "astro";
+
+interface Props {
+	headings: MarkdownHeading[];
+}
+
+const { headings = [] } = Astro.props;
+const tocHeadings = headings
+	.filter((h) => h.depth >= 1 && h.depth <= 3)
+	.map((h) => ({
+		...h,
+		cleanText: h.text.replace(/#+$/, "").trim(),
+	}));
+const minDepth =
+	tocHeadings.length > 0 ? Math.min(...tocHeadings.map((h) => h.depth)) : 2;
+---
+
+{
+	tocHeadings.length > 0 && (
+		<section aria-label="文章目录" class="tea-card p-4">
+			<div class="flex items-center justify-between mb-3">
+				<h2 class="text-xs font-bold text-[var(--ink)] flex items-center gap-2">
+					<svg
+						class="w-3.5 h-3.5 text-[var(--slate)]"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+					>
+						<path d="M3 6h18M3 12h12M3 18h15" />
+					</svg>
+					<span>目录</span>
+				</h2>
+				<span
+					id="fuma-toc-pct"
+					class="font-mono text-[0.68rem] px-1.5 py-0.5 rounded bg-[var(--slate-soft)] text-[var(--slate)]"
+				>
+					0%
+				</span>
+			</div>
+
+			<nav
+				id="fuma-toc-nav"
+				class="relative"
+				data-min-depth={minDepth}
+			>
+				<!-- Fumadocs-style stepped SVG rail (base track) -->
+				<svg
+					id="fuma-toc-track"
+					aria-hidden="true"
+					class="pointer-events-none absolute top-0 left-0 w-full h-full overflow-visible"
+				>
+					<path
+						data-track-path
+						d=""
+						fill="none"
+						stroke="var(--border-strong)"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</svg>
+
+				<!-- Active orange highlight beam clipped to visible heading span -->
+				<svg
+					id="fuma-toc-active"
+					aria-hidden="true"
+					class="fuma-toc-active-svg pointer-events-none absolute top-0 left-0 w-full h-full overflow-visible"
+					style="clip-path: inset(0px 0px 100% 0px);"
+				>
+					<path
+						data-active-path
+						d=""
+						fill="none"
+						stroke="var(--accent-vivid)"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</svg>
+
+				<div class="relative z-10 flex flex-col">
+					{tocHeadings.map((heading) => {
+						const level = Math.max(0, heading.depth - minDepth);
+						// Offset text nicely past the stepped SVG rail
+						const padLeft = 16 + level * 12;
+						return (
+							<a
+								href={`#${heading.slug}`}
+								data-toc-link={heading.slug}
+								data-toc-level={level}
+								style={`padding-left: ${padLeft}px;`}
+								class="fuma-toc-item block py-1.5 pr-1 text-[0.81rem] leading-snug text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors truncate"
+								title={heading.cleanText}
+							>
+								{heading.cleanText}
+							</a>
+						);
+					})}
+				</div>
+			</nav>
+		</section>
+	)
+}
+
+<style>
+	.fuma-toc-active-svg {
+		transition: clip-path 180ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.fuma-toc-item.is-active {
+		color: var(--accent);
+		font-weight: 600;
+	}
+</style>
+
+<script>
+	function initFumaToc() {
+		const nav = document.getElementById("fuma-toc-nav");
+		const trackSvg = document.getElementById("fuma-toc-track");
+		const activeSvg = document.getElementById("fuma-toc-active");
+		const pctEl = document.getElementById("fuma-toc-pct");
+		if (!nav || !trackSvg || !activeSvg) return;
+
+		const trackPath = trackSvg.querySelector<SVGPathElement>("[data-track-path]");
+		const activePath = activeSvg.querySelector<SVGPathElement>("[data-active-path]");
+		const links = Array.from(
+			nav.querySelectorAll<HTMLAnchorElement>("[data-toc-link]"),
+		);
+		if (!trackPath || !activePath || links.length === 0) return;
+
+		// Build Fumadocs stepped zig-zag SVG path from actual link geometry
+		function buildRailPath() {
+			const navRect = nav!.getBoundingClientRect();
+			const height = nav!.scrollHeight;
+			const parts: string[] = [];
+
+			links.forEach((link, idx) => {
+				const level = Number(link.dataset.tocLevel || 0);
+				const x = 3 + level * 12;
+				const top = link.offsetTop;
+				const bottom = top + link.offsetHeight;
+				const pad = 4;
+
+				if (idx === 0) {
+					parts.push(`M ${x} ${top + pad}`);
+					parts.push(`L ${x} ${bottom - pad}`);
+				} else {
+					const prevLevel = Number(links[idx - 1].dataset.tocLevel || 0);
+					const prevX = 3 + prevLevel * 12;
+					if (prevX !== x) {
+						// Crisp diagonal connector between depth levels (Fumadocs signature)
+						parts.push(`L ${x} ${top + pad}`);
+					}
+					parts.push(`L ${x} ${bottom - pad}`);
+				}
+			});
+
+			const d = parts.join(" ");
+			trackPath!.setAttribute("d", d);
+			activePath!.setAttribute("d", d);
+			trackSvg!.setAttribute("viewBox", `0 0 ${Math.max(1, navRect.width)} ${Math.max(1, height)}`);
+			activeSvg!.setAttribute("viewBox", `0 0 ${Math.max(1, navRect.width)} ${Math.max(1, height)}`);
+		}
+
+		buildRailPath();
+
+		const headingEls = links
+			.map((l) => document.getElementById(l.dataset.tocLink || ""))
+			.filter((el): el is HTMLElement => el !== null);
+
+		if (headingEls.length === 0) return;
+
+		const updateActive = () => {
+			// Compute active heading(s) based on scroll position
+			const scrollY = window.scrollY;
+			const viewportH = window.innerHeight;
+			const docH = document.documentElement.scrollHeight - viewportH;
+			if (pctEl) {
+				const pct = docH > 0 ? Math.min(100, Math.max(0, Math.round((scrollY / docH) * 100))) : 100;
+				pctEl.textContent = `${pct}%`;
+			}
+
+			const triggerOffset = 110;
+			let activeIndex = 0;
+			for (let i = 0; i < headingEls.length; i++) {
+				const rect = headingEls[i].getBoundingClientRect();
+				if (rect.top <= triggerOffset) {
+					activeIndex = i;
+				} else {
+					break;
+				}
+			}
+
+			// Also highlight additional headings currently inside the top 60% of the viewport
+			const visibleIndices = new Set<number>([activeIndex]);
+			for (let i = activeIndex + 1; i < headingEls.length; i++) {
+				const rect = headingEls[i].getBoundingClientRect();
+				if (rect.top > triggerOffset && rect.top < viewportH * 0.58) {
+					visibleIndices.add(i);
+				} else {
+					break;
+				}
+			}
+
+			let minTop = Number.POSITIVE_INFINITY;
+			let maxBottom = 0;
+
+			links.forEach((link, idx) => {
+				const isAct = visibleIndices.has(idx);
+				link.classList.toggle("is-active", isAct);
+				if (isAct) {
+					minTop = Math.min(minTop, link.offsetTop + 3);
+					maxBottom = Math.max(maxBottom, link.offsetTop + link.offsetHeight - 3);
+				}
+			});
+
+			const totalH = nav.scrollHeight || 1;
+			if (minTop < maxBottom) {
+				const bottomInset = Math.max(0, totalH - maxBottom);
+				activeSvg.style.clipPath = `inset(${minTop}px 0px ${bottomInset}px 0px)`;
+			}
+		};
+
+		let rafId = 0;
+		const onScroll = () => {
+			if (rafId) return;
+			rafId = requestAnimationFrame(() => {
+				rafId = 0;
+				updateActive();
+			});
+		};
+
+		const onResize = () => {
+			buildRailPath();
+			updateActive();
+		};
+
+		updateActive();
+		window.addEventListener("scroll", onScroll, { passive: true });
+		window.addEventListener("resize", onResize, { passive: true });
+
+		document.addEventListener(
+			"astro:before-swap",
+			() => {
+				window.removeEventListener("scroll", onScroll);
+				window.removeEventListener("resize", onResize);
+			},
+			{ once: true },
+		);
+	}
+
+	initFumaToc();
+	document.addEventListener("astro:page-load", initFumaToc);
+</script>

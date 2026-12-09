@@ -1,191 +1,232 @@
 <script lang="ts">
-import I18nKey from "@i18n/i18nKey";
-import { i18n } from "@i18n/translation";
-import { onMount } from "svelte";
-import Icon from "@/components/common/Icon.svelte";
-import type { SearchResult } from "@/global";
-import { url as formatUrl } from "@/utils/url-utils";
+	import { onMount } from "svelte";
 
-// --- Props ---
-export let title = i18n(I18nKey.search);
-export let description = "";
+	export let title = "搜索";
 
-// --- State ---
-let keyword = "";
-let results: SearchResult[] = [];
-let isSearching = false;
-let initialized = false;
-
-// 在客户端获取 URL 参数
-const getInitialKeyword = (): string => {
-	if (typeof window !== "undefined") {
-		const searchParams = new URLSearchParams(window.location.search);
-		return searchParams.get("q") || "";
+	interface SearchResult {
+		url: string;
+		title: string;
+		excerpt: string;
+		category?: string;
+		date?: string;
 	}
-	return "";
-};
 
-// --- Mocks for Dev Mode ---
-const fakeResult: SearchResult[] = [
-	{
-		url: formatUrl("/"),
-		meta: { title: "Dev Mode Search Result 1" },
-		excerpt: "This is a <mark>mock</mark> result for development.",
-	},
-	{
-		url: formatUrl("/"),
-		meta: { title: "Dev Mode Search Result 2" },
-		excerpt: "Pagefind only works in <mark>production</mark> build.",
-	},
-];
-
-// --- Core Search Logic ---
-const search = async () => {
-	if (!initialized || !keyword.trim()) {
-		results = [];
-		return;
+	interface MetaPost {
+		id: string;
+		title: string;
+		description?: string;
+		published: number;
+		category?: string;
 	}
-	isSearching = true;
 
-	try {
-		if (import.meta.env.PROD && window.pagefind) {
-			const response = await window.pagefind.search(keyword);
-			const rawResults = await Promise.all(
-				response.results.map((item) => item.data()),
-			);
-			results = rawResults;
-		} else if (import.meta.env.DEV) {
-			// 开发模式下的模拟结果
-			results = fakeResult.filter(
-				(item) =>
-					item.excerpt.toLowerCase().includes(keyword.toLowerCase()) ||
-					item.meta.title.toLowerCase().includes(keyword.toLowerCase()),
-			);
+	let query = "";
+	let results: SearchResult[] = [];
+	let loading = false;
+	let hasSearched = false;
+	let mode: "pagefind" | "meta" = "meta";
+	let metaPosts: MetaPost[] = [];
+	let inputEl: HTMLInputElement;
+	let debounceTimer: ReturnType<typeof setTimeout>;
+
+	async function ensureMetaLoaded() {
+		if (metaPosts.length > 0) return;
+		try {
+			const res = await fetch("/api/allPostMeta.json");
+			if (res.ok) {
+				metaPosts = await res.json();
+			}
+		} catch {
+			// ignore
 		}
-	} catch (error) {
-		console.error("Search error:", error);
-		results = [];
-	} finally {
-		isSearching = false;
 	}
-};
 
-// --- Initialization onMount ---
-onMount(() => {
-	const initialize = async () => {
-		initialized = true;
+	function formatDate(ts: number): string {
+		const d = new Date(ts);
+		return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+	}
 
-		// 从 URL 获取初始关键词
-		const initialKeyword = getInitialKeyword();
-		if (initialKeyword) {
-			keyword = initialKeyword;
+	async function performSearch(raw: string) {
+		const q = raw.trim();
+		if (!q) {
+			results = [];
+			hasSearched = false;
+			return;
 		}
 
-		// 如果有关键词，自动执行搜索
-		if (keyword.trim()) {
-			await search();
-		}
-	};
+		loading = true;
+		hasSearched = true;
 
-	// 开发环境直接初始化
-	if (import.meta.env.DEV) {
-		initialize();
-	} else {
-		// 生产环境等待 Pagefind 加载
-		if (window.pagefind) {
-			initialize();
+		try {
+			const pf = (window as any).pagefind;
+			if (pf && typeof pf.search === "function") {
+				mode = "pagefind";
+				const response = await pf.search(q);
+				const items = await Promise.all(
+					response.results.slice(0, 20).map((r: any) => r.data()),
+				);
+				results = items.map((item: any) => ({
+					url: item.url,
+					title: item.meta?.title || item.url,
+					excerpt: item.excerpt || "",
+				}));
+			} else {
+				mode = "meta";
+				await ensureMetaLoaded();
+				const lower = q.toLowerCase();
+				results = metaPosts
+					.filter((p) => {
+						const text = `${p.title} ${p.description || ""} ${p.category || ""}`.toLowerCase();
+						return text.includes(lower);
+					})
+					.map((p) => ({
+						url: `/posts/${p.id.replace(/\.(md|mdx)$/i, "")}/`,
+						title: p.title,
+						excerpt: p.description || "",
+						category: p.category,
+						date: formatDate(p.published),
+					}));
+			}
+		} catch (e) {
+			console.warn("Search error:", e);
+			results = [];
+		} finally {
+			loading = false;
+		}
+	}
+
+	function handleInput() {
+		clearTimeout(debounceTimer);
+		debounceTimer = setTimeout(() => {
+			if (typeof window !== "undefined") {
+				const url = new URL(window.location.href);
+				if (query.trim()) {
+					url.searchParams.set("q", query.trim());
+				} else {
+					url.searchParams.delete("q");
+				}
+				window.history.replaceState({}, "", url.toString());
+			}
+			performSearch(query);
+		}, 180);
+	}
+
+	onMount(() => {
+		const params = new URLSearchParams(window.location.search);
+		const initial = params.get("q") || "";
+		if (initial) {
+			query = initial;
+			performSearch(initial);
 		} else {
-			document.addEventListener("pagefindready", initialize, {
-				once: true,
-			});
+			ensureMetaLoaded();
 		}
-	}
-});
 
-let debounceTimer: NodeJS.Timeout;
-const handleInput = () => {
-	clearTimeout(debounceTimer);
-	debounceTimer = setTimeout(() => {
-		search();
-	}, 300);
-};
+		window.addEventListener("pagefindready", () => {
+			if (query.trim()) performSearch(query);
+		});
+
+		setTimeout(() => inputEl?.focus(), 60);
+	});
 </script>
 
-<div class="card-base px-6 py-6 md:px-9 md:py-6 mb-4 rounded-(--radius-large)">
-    <!-- Title Section -->
-    <div class="mb-4">
-        <div class="flex items-center gap-3 mb-3">
-            <div class="h-8 w-8 rounded-lg bg-(--primary) flex items-center justify-center text-white dark:text-black/70">
-                <Icon icon="material-symbols:search" class="text-[1.5rem]"></Icon>
-            </div>
-            <div class="text-3xl font-bold text-90">
-                {title}
-            </div>
-        </div>
-        {#if description}
-            <p class="text-base text-50 leading-relaxed">
-                {description}
-            </p>
-        {/if}
-    </div>
+<div class="space-y-6 tea-reveal">
+	<div class="pb-5 border-b border-[var(--border)]">
+		<h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
+			{title}
+		</h1>
+		<p class="text-sm text-[var(--ink-muted)] mt-1">
+			检索茶馆中的所有文章标题、正文与笔记
+		</p>
+	</div>
 
-    <!-- Search Bar -->
-    <div class="relative flex">
-        <div class="relative flex-1">
-            <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                <Icon icon="material-symbols:search" class="text-2xl text-50" />
-            </div>
-            <input
-                type="text"
-                class="block w-full p-4 pl-10 text-sm bg-transparent border border-black/10 dark:border-white/10 rounded-lg focus:ring-2 focus:ring-(--primary) focus:border-(--primary) hover:border-black/20 dark:hover:border-white/20 text-75 placeholder:opacity-50 transition-colors outline-hidden"
-                placeholder={i18n(I18nKey.search)}
-                bind:value={keyword}
-                on:input={handleInput}
-            >
-        </div>
-    </div>
+	<!-- Search Box -->
+	<div class="relative">
+		<input
+			bind:this={inputEl}
+			type="search"
+			bind:value={query}
+			on:input={handleInput}
+			placeholder="输入关键词开始搜索，例如：抓包、Phira、Python、镜像源…"
+			class="w-full h-12 pl-12 pr-4 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-base text-[var(--ink)] placeholder:text-[var(--ink-faint)] shadow-[var(--shadow-xs)] focus:outline-none focus:border-[var(--accent)] transition-colors"
+		/>
+		<svg
+			class="w-5 h-5 text-[var(--ink-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2"
+		>
+			<circle cx="11" cy="11" r="8"></circle>
+			<path d="M21 21l-4.3-4.3"></path>
+		</svg>
+	</div>
+
+	<!-- Results -->
+	{#if loading}
+		<div class="py-12 flex items-center justify-center gap-2 text-sm text-[var(--ink-muted)]">
+			<span class="w-4 h-4 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin"></span>
+			<span>正在检索…</span>
+		</div>
+	{:else if hasSearched && results.length === 0}
+		<div class="tea-card p-10 text-center">
+			<p class="text-base font-semibold text-[var(--ink)] mb-1">
+				未找到与 “{query}” 相关的内容
+			</p>
+			<p class="text-xs text-[var(--ink-muted)]">
+				试试换一个更短的关键词，或直接浏览 <a href="/archive/" class="text-[var(--accent)] hover:underline">文章归档</a>
+			</p>
+		</div>
+	{:else if results.length > 0}
+		<div class="space-y-3">
+			<div class="flex items-center justify-between text-xs text-[var(--ink-muted)]">
+				<span>
+					找到 <strong class="font-mono text-[var(--accent)]">{results.length}</strong> 条结果
+				</span>
+				<span class="font-mono uppercase text-[0.68rem]">
+					{mode === "pagefind" ? "Pagefind 全文索引" : "标题与摘要索引"}
+				</span>
+			</div>
+
+			{#each results as item}
+				<a
+					href={item.url}
+					class="tea-card tea-card-interactive block p-5 group"
+				>
+					<div class="flex items-center justify-between gap-2 mb-1.5">
+						<h2 class="text-base font-bold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
+							{item.title}
+						</h2>
+						{#if item.date}
+							<span class="font-mono text-xs text-[var(--ink-muted)] shrink-0">
+								{item.date}
+							</span>
+						{/if}
+					</div>
+					{#if item.excerpt}
+						<p class="text-sm text-[var(--ink-secondary)] leading-relaxed line-clamp-2 [&_mark]:bg-[var(--accent-soft)] [&_mark]:text-[var(--accent)] [&_mark]:px-0.5 [&_mark]:rounded">
+							{@html item.excerpt}
+						</p>
+					{/if}
+				</a>
+			{/each}
+		</div>
+	{:else if metaPosts.length > 0}
+		<div class="space-y-3 pt-2">
+			<div class="text-xs font-bold text-[var(--ink-secondary)]">最近文章</div>
+			<div class="tea-card divide-y divide-[var(--border)] overflow-hidden">
+				{#each metaPosts.slice(0, 6) as p}
+					<a
+						href={`/posts/${p.id.replace(/\.(md|mdx)$/i, "")}/`}
+						class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--surface-hover)] transition-colors"
+					>
+						<span class="text-sm font-medium text-[var(--ink)] truncate">
+							{p.title}
+						</span>
+						<span class="font-mono text-xs text-[var(--ink-muted)] shrink-0">
+							{formatDate(p.published)}
+						</span>
+					</a>
+				{/each}
+			</div>
+		</div>
+	{/if}
 </div>
-
-<div class="grid grid-cols-1 gap-4">
-    <!-- Results Area -->
-    <div>
-        {#if isSearching}
-            <div class="flex justify-center py-10">
-                <Icon icon="svg-spinners:ring-resize" class="text-4xl text-(--primary)" />
-            </div>
-        {:else if results.length > 0}
-            <div class="space-y-4">
-                {#each results as result}
-                    <div class="card-base p-6 block rounded-(--radius-large)">
-                        <a href={result.url} class="block group">
-                            <h5 class="mb-2 text-2xl font-bold tracking-tight text-90 group-hover:text-(--primary) transition-colors">
-                                {@html result.meta.title}
-                            </h5>
-                            <p class="font-normal text-75">
-                                {@html result.excerpt}
-                            </p>
-                        </a>
-                    </div>
-                {/each}
-            </div>
-        {:else if keyword}
-            <div class="card-base p-10 text-center text-50 rounded-(--radius-large)">
-                {i18n(I18nKey.searchNoResults)}
-            </div>
-        {:else}
-             <div class="card-base p-10 text-center text-50 rounded-(--radius-large)">
-                {i18n(I18nKey.searchTypeSomething)}
-            </div>
-        {/if}
-    </div>
-</div>
-
-<style>
-    /* 关键字高亮效果 - 主题色 */
-    :global(mark) {
-        background: transparent;
-        color: var(--primary);
-        font-weight: 600;
-        padding: 0 0.1em;
-    }
-</style>

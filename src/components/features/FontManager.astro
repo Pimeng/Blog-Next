@@ -4,182 +4,84 @@ import { url } from "@/utils/url-utils";
 
 const { font: fontConfig } = siteConfig;
 
-// 获取选中的字体
-const getSelectedFonts = () => {
-	if (!fontConfig.enable || !fontConfig.selected) return [];
-
-	const selectedIds = Array.isArray(fontConfig.selected)
+const selectedIds = fontConfig?.enable && fontConfig?.selected
+	? Array.isArray(fontConfig.selected)
 		? fontConfig.selected
-		: [fontConfig.selected];
+		: [fontConfig.selected]
+	: [];
 
-	return selectedIds
-		.map((id) => fontConfig.fonts[id])
-		.filter((font) => font?.src); // 过滤掉系统字体和不存在的字体
-};
+const selectedFontObjs = selectedIds
+	.map((id) => fontConfig.fonts[id])
+	.filter((f): f is NonNullable<typeof f> => Boolean(f));
 
-const selectedFonts = getSelectedFonts();
+const stylesheetFonts = selectedFontObjs.filter((f) => Boolean(f.src));
 
-// 生成字体CSS类名
-const generateFontClasses = () => {
-	if (!fontConfig.enable) return [];
+const externalOrigins = [
+	...new Set(
+		stylesheetFonts
+			.map((f) => {
+				try {
+					if (/^https?:\/\//.test(f.src)) return new URL(f.src).origin;
+				} catch {
+					// ignore
+				}
+				return null;
+			})
+			.filter((o): o is string => Boolean(o)),
+	),
+];
 
-	const selectedIds = Array.isArray(fontConfig.selected)
-		? fontConfig.selected
-		: [fontConfig.selected];
-
-	return selectedIds.map((id) => `font-${id}-enabled`);
-};
-
-const fontClasses = generateFontClasses();
-
-// 生成font-family回退样式
-const generateFontFamilyStyle = () => {
-	if (!fontConfig.enable || !fontConfig.selected) return "";
-
-	const selectedIds = Array.isArray(fontConfig.selected)
-		? fontConfig.selected
-		: [fontConfig.selected];
-
-	const selectedFontFamilies = selectedIds
-		.map((id) => fontConfig.fonts[id])
-		.filter((font) => font)
-		.map((font) => `"${font.family}"`);
-
-	if (selectedFontFamilies.length === 0) return "";
-
-	const fallbacks = fontConfig.fallback || [];
-	const allFonts = [...selectedFontFamilies, ...fallbacks];
-
-	return `font-family: ${allFonts.join(", ")};`;
-};
-
-const fontFamilyStyle = generateFontFamilyStyle();
+const fontFamilyList = [
+	...selectedFontObjs.map((f) => `"${f.family}"`),
+	...(fontConfig?.fallback || []),
+].join(", ");
 ---
 
-<!-- 字体样式表链接 -->{
-  selectedFonts.map((font) => {
-    // 判断是否为外部链接
-    const isExternalUrl =
-      font.src.startsWith("http://") ||
-      font.src.startsWith("https://") ||
-      font.src.startsWith("//");
-
-    // 本地生成的字体样式表（.css，含按需分片的 @font-face，如 MiSans/Inter）
-    const isLocalStylesheet = !isExternalUrl && font.src.endsWith(".css");
-
-    if (isExternalUrl || isLocalStylesheet) {
-      // 字体样式表（外部 CDN 或本地分片 result.css）
-      // 使用 media="print" 技巧避免渲染阻塞，加载完成后切换为 all；
-      // 字体本身 font-display:swap，首屏先用回退字体渲染，分片按需换入
-      const href = isExternalUrl ? font.src : url(font.src);
-      return (
-        <>
-          <link rel="stylesheet" href={href} media="print" onload={`this.media='all'`} />
-          <noscript><link rel="stylesheet" href={href} /></noscript>
-        </>
-      );
-    } else {
-      // 本地字体文件
-      return (
-        <style
-          set:html={`
-        @font-face {
-          font-family: "${font.family}";
-          src: url("${font.src}") ${font.format ? `format("${font.format}")` : ""};
-          ${font.weight ? `font-weight: ${font.weight};` : ""}
-          ${font.style ? `font-style: ${font.style};` : ""}
-          ${font.display ? `font-display: ${font.display};` : ""}
-          ${font.unicodeRange ? `unicode-range: ${font.unicodeRange};` : ""}
-        }
-      `}
-        />
-      );
-    }
-  })
-}
-
-<!-- 字体预加载链接 -->
 {
-  fontConfig.enable &&
-    fontConfig.preload &&
-    selectedFonts
-      .filter((font) => !font.src.startsWith("http") && !font.src.endsWith(".css"))
-      .map((font) => (
-        <link
-          rel="preload"
-          href={font.src}
-          as="font"
-          type={`font/${font.format || "woff2"}`}
-          crossorigin
-        />
-      ))
+	externalOrigins.map((origin) => (
+		<>
+			<link rel="dns-prefetch" href={origin} />
+			<link rel="preconnect" href={origin} crossorigin />
+		</>
+	))
 }
 
-<!-- 全局字体样式 -->
 {
-  fontConfig.enable && fontFamilyStyle && (
-    <style
-      set:html={`
-    :root {
-      --font-family-custom: ${selectedFonts.map((font) => `"${font.family}"`).join(", ")};
-      --font-family-fallback: ${(fontConfig.fallback || []).join(", ")};
-    }
-    
-    /* 应用自定义字体到body */
-    body {
-      ${fontFamilyStyle}
-    }
-    
-    /* 为每个选中的字体生成对应的CSS类 */
-    ${selectedFonts
-      .map((font) => {
-        return `
-        .font-${font.id},
-        .font-${font.id} * {
-          font-family: "${font.family}", var(--font-family-fallback) !important;
-        }
-      `;
-      })
-      .join("\n")}
-    
-    /* 为整体启用字体的body添加类名 */
-    ${fontClasses.map((className) => `.${className}`).join(",\n")} {
-      /* 字体相关的全局样式可以在这里添加 */
-    }
-  `}
-    />
-  )
+	stylesheetFonts.map((font) => {
+		const isExternal = /^(https?:)?\/\//.test(font.src);
+		const href = isExternal ? font.src : url(font.src);
+		// Local tiny font stylesheets load immediately; external CDN stylesheets load asynchronously (non-blocking)
+		if (!isExternal) {
+			return <link rel="stylesheet" href={href} />;
+		}
+		return (
+			<>
+				<link
+					rel="stylesheet"
+					href={href}
+					media="print"
+					onload={`this.media='all'`}
+				/>
+				<noscript>
+					<link rel="stylesheet" href={href} />
+				</noscript>
+			</>
+		);
+	})
 }
 
-<script>
-  // 字体加载优化和错误处理
-  if (document.fonts && typeof document.fonts.ready !== "undefined") {
-    document.fonts.ready
-      .then(() => {
-        console.log("All fonts have been loaded");
-
-        // 触发自定义事件，通知字体加载完成
-        document.dispatchEvent(new CustomEvent("fontsLoaded"));
-      })
-      .catch((error: Error) => {
-        console.warn("Font loading failed:", error);
-      });
-  }
-
-  // 字体加载性能监控
-  if (typeof PerformanceObserver !== "undefined") {
-    const observer = new PerformanceObserver((list) => {
-      list.getEntries().forEach((entry) => {
-        if (entry.entryType === "resource") {
-          // console.log(`Font resource loaded: ${entry.name} (${entry.duration.toFixed(2)}ms)`);
-        }
-      });
-    });
-
-    try {
-      observer.observe({ entryTypes: ["resource"] });
-    } catch (e) {
-      // 浏览器不支持时静默失败
-    }
-  }
-</script>
+{
+	fontConfig?.enable && fontFamilyList && (
+		<style
+			set:html={`
+				:root {
+					--font-sans: ${fontFamilyList};
+				}
+				html,
+				body {
+					font-family: ${fontFamilyList};
+				}
+			`}
+		/>
+	)
+}

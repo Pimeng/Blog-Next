@@ -1,0 +1,447 @@
+---
+import { Icon } from "astro-icon/components";
+import UmamiStat from "@/components/analytics/UmamiStat.astro";
+import {
+	announcementConfig,
+	backgroundWallpaper,
+	profileConfig,
+	siteConfig,
+} from "@/config";
+import {
+	getCategoryList,
+	getSortedPosts,
+	getTagList,
+} from "@/utils/content-utils";
+import { url } from "@/utils/url-utils";
+
+const [allPosts, allCategories, allTags] = await Promise.all([
+	getSortedPosts(),
+	getCategoryList(),
+	getTagList(),
+]);
+
+// Compute total words across all posts (matching original SiteStats calculation)
+let totalWords = 0;
+for (const post of allPosts) {
+	if (post.body) {
+		const text = post.body
+			.replace(/```[\s\S]*?```/g, "")
+			.replace(/`[^`]*`/g, "")
+			.replace(/\s+/g, " ")
+			.trim();
+		const cn = text.match(/[\u4e00-\u9fa5]/g) || [];
+		const en = text.match(/[a-zA-Z]/g) || [];
+		totalWords += cn.length + en.length;
+	}
+}
+
+const latestPost = allPosts.reduce(
+	(latest, post) =>
+		!latest || post.data.published > latest.data.published ? post : latest,
+	allPosts[0],
+);
+const lastPostIso = latestPost ? latestPost.data.published.toISOString() : "";
+
+const heroSubtitles = Array.isArray(
+	backgroundWallpaper.banner?.homeText?.subtitle,
+)
+	? backgroundWallpaper.banner.homeText.subtitle
+	: backgroundWallpaper.banner?.homeText?.subtitle
+		? [backgroundWallpaper.banner.homeText.subtitle]
+		: [];
+
+const avatarUrl = profileConfig.avatar?.startsWith("/")
+	? url(profileConfig.avatar)
+	: profileConfig.avatar;
+
+const startDate = siteConfig.siteStartDate || "2026-01-15";
+---
+
+<aside
+	aria-label="站点信息侧栏"
+	class="flex flex-col gap-4 w-full"
+>
+	<!-- Author Profile Card -->
+	<section class="tea-card p-5 space-y-4">
+		<div class="flex items-center gap-3.5">
+			<a href={url("/about/")} class="shrink-0 group">
+				<img
+					src={avatarUrl}
+					alt={profileConfig.name}
+					width="56"
+					height="56"
+					decoding="async"
+					class="w-14 h-14 rounded-2xl object-cover ring-2 ring-[var(--border)] group-hover:ring-[var(--accent-vivid)] transition-all"
+				/>
+			</a>
+			<div class="min-w-0">
+				<a
+					href={url("/")}
+					class="block font-bold text-base text-[var(--ink)] hover:text-[var(--accent)] transition-colors truncate"
+				>
+					{profileConfig.name}
+				</a>
+				<p class="text-xs text-[var(--ink-muted)] mt-0.5 line-clamp-2">
+					{profileConfig.bio}
+				</p>
+			</div>
+		</div>
+
+		{
+			heroSubtitles.length > 0 && (
+				<div class="flex flex-wrap gap-1.5">
+					{heroSubtitles.map((tag) => (
+						<span class="text-[0.7rem] px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-secondary)] border border-[var(--border)]">
+							{tag}
+						</span>
+					))}
+				</div>
+			)
+		}
+
+		<!-- Social Links & Sponsor -->
+		<div class="flex items-center justify-between gap-1 pt-3 border-t border-[var(--border)]">
+			<div class="flex items-center gap-1">
+				{
+					profileConfig.links.map((link) => {
+						const isExternal =
+							link.url.startsWith("http") || link.url.startsWith("mailto:");
+						return (
+							<a
+								href={isExternal ? link.url : url(link.url)}
+								target={link.url.startsWith("http") ? "_blank" : undefined}
+								rel={
+									link.url.startsWith("http")
+										? "noopener noreferrer"
+										: undefined
+								}
+								title={link.name}
+								aria-label={link.name}
+								class="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
+							>
+								<Icon name={link.icon} class="text-base" />
+							</a>
+						);
+					})
+				}
+			</div>
+
+			{
+				siteConfig.pages.sponsor && (
+					<a
+						href={url("/sponsor/")}
+						class="h-8 px-2.5 rounded-lg bg-[var(--accent-vivid)] text-white hover:bg-[var(--accent-hover)] transition-all hover:shadow-[var(--shadow-xs)] active:scale-95 inline-flex items-center gap-1 text-xs font-medium shrink-0"
+					>
+						<Icon name="material-symbols:local-cafe-outline" class="text-sm" />
+						<span>喝茶</span>
+					</a>
+				)
+			}
+		</div>
+	</section>
+
+	<!-- Announcement Slip -->
+	<section class="tea-card p-4 space-y-2">
+		<div class="flex items-center gap-2">
+			<span class="w-1.5 h-3.5 rounded-full bg-[var(--amber-vivid)]"></span>
+			<h2 class="text-xs font-bold text-[var(--ink)]">
+				{announcementConfig.title}
+			</h2>
+		</div>
+		<p class="text-xs text-[var(--ink-secondary)] leading-relaxed">
+			{announcementConfig.content}
+		</p>
+		{
+			announcementConfig.link?.enable && (
+				<a
+					href={
+						announcementConfig.link.external
+							? announcementConfig.link.url
+							: url(announcementConfig.link.url)
+					}
+					target={announcementConfig.link.external ? "_blank" : undefined}
+					rel={
+						announcementConfig.link.external ? "noopener noreferrer" : undefined
+					}
+					class="inline-flex items-center gap-1 text-xs font-medium text-[var(--amber)] hover:underline group"
+				>
+					<span>{announcementConfig.link.text}</span>
+					<svg
+						class="w-3 h-3 transition-transform duration-200 group-hover:translate-x-0.5"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+					>
+						<path d="M5 12h14M13 5l7 7-7 7" />
+					</svg>
+				</a>
+			)
+		}
+	</section>
+
+	<!-- Current Page Views Card (dynamic across all routes, placed above Site Statistics) -->
+	{
+		siteConfig.analytics?.umamiAnalytics?.websiteId && (
+			<section
+				id="tea-page-views-card"
+				class="tea-card p-4 space-y-2.5"
+			>
+				<div class="flex items-center justify-between gap-2">
+					<div class="flex items-center gap-2 min-w-0">
+						<span class="w-1.5 h-3.5 rounded-full bg-[var(--sage-vivid)] shrink-0"></span>
+						<h2 class="text-xs font-bold text-[var(--ink)] truncate">本页浏览</h2>
+					</div>
+					<span
+						id="tea-page-views-route"
+						class="text-[0.68rem] px-1.5 py-0.5 rounded bg-[var(--sage-soft)] text-[var(--sage)] font-medium truncate max-w-[112px]"
+					>
+						首页
+					</span>
+				</div>
+
+				<div class="grid grid-cols-2 gap-1.5">
+					<div class="rounded-lg px-2.5 py-2 bg-[var(--bg-subtle)]/75 flex items-center justify-between gap-1.5">
+						<span class="inline-flex items-center gap-1 text-[0.7rem] text-[var(--ink-muted)]">
+							<Icon
+								name="material-symbols:visibility-outline-rounded"
+								class="text-sm text-[var(--accent)] shrink-0"
+							/>
+							<span>浏览</span>
+						</span>
+						<span
+							id="tea-current-pageviews"
+							class="font-mono text-xs font-bold text-[var(--ink)] transition-opacity duration-200"
+						>
+							—
+						</span>
+					</div>
+					<div class="rounded-lg px-2.5 py-2 bg-[var(--bg-subtle)]/75 flex items-center justify-between gap-1.5">
+						<span class="inline-flex items-center gap-1 text-[0.7rem] text-[var(--ink-muted)]">
+							<Icon
+								name="material-symbols:person-outline-rounded"
+								class="text-sm text-[var(--slate)] shrink-0"
+							/>
+							<span>访客</span>
+						</span>
+						<span
+							id="tea-current-visitors"
+							class="font-mono text-xs font-bold text-[var(--ink)] transition-opacity duration-200"
+						>
+							—
+						</span>
+					</div>
+				</div>
+			</section>
+		)
+	}
+
+	<!-- Full Site Statistics -->
+	<section class="tea-card p-4 space-y-2.5">
+		<div class="flex items-center gap-2">
+			<span class="w-1.5 h-3.5 rounded-full bg-[var(--slate-vivid)]"></span>
+			<h2 class="text-xs font-bold text-[var(--ink)]">站点统计</h2>
+		</div>
+
+		<!-- Quick 3-column counts with distinct derived hues -->
+		<div class="grid grid-cols-3 gap-1.5 text-center">
+			<a
+				href={url("/archive/")}
+				class="rounded-lg py-1.5 bg-[var(--bg-subtle)]/75 hover:bg-[var(--accent-soft)] transition-colors group"
+			>
+				<div class="font-mono text-sm font-bold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors">
+					{allPosts.length}
+				</div>
+				<div class="text-[0.68rem] text-[var(--ink-muted)]">文章</div>
+			</a>
+			<a
+				href={url("/archive/")}
+				class="rounded-lg py-1.5 bg-[var(--bg-subtle)]/75 hover:bg-[var(--slate-soft)] transition-colors group"
+			>
+				<div class="font-mono text-sm font-bold text-[var(--ink)] group-hover:text-[var(--slate)] transition-colors">
+					{allCategories.length}
+				</div>
+				<div class="text-[0.68rem] text-[var(--ink-muted)]">分类</div>
+			</a>
+			<a
+				href={url("/archive/")}
+				class="rounded-lg py-1.5 bg-[var(--bg-subtle)]/75 hover:bg-[var(--sage-soft)] transition-colors group"
+			>
+				<div class="font-mono text-sm font-bold text-[var(--ink)] group-hover:text-[var(--sage)] transition-colors">
+					{allTags.length}
+				</div>
+				<div class="text-[0.68rem] text-[var(--ink-muted)]">标签</div>
+			</a>
+		</div>
+
+		<!-- Detailed Stats Rows -->
+		<div class="space-y-1.5 pt-2 border-t border-[var(--border)] text-xs">
+			<div class="flex items-center justify-between text-[var(--ink-muted)]">
+				<span class="inline-flex items-center gap-1.5">
+					<Icon name="material-symbols:text-ad-outline-rounded" class="text-sm text-[var(--amber)]" />
+					<span>总字数</span>
+				</span>
+				<span class="font-mono font-medium text-[var(--ink-secondary)]">
+					{totalWords.toLocaleString()}
+				</span>
+			</div>
+
+			<div class="flex items-center justify-between text-[var(--ink-muted)]">
+				<span class="inline-flex items-center gap-1.5">
+					<Icon name="material-symbols:calendar-clock-outline" class="text-sm text-[var(--sage)]" />
+					<span>运行天数</span>
+				</span>
+				<span
+					data-tea-uptime
+					data-start={startDate}
+					class="font-mono font-medium text-[var(--ink-secondary)]"
+				>
+					— 天
+				</span>
+			</div>
+
+			{
+				lastPostIso && (
+					<div class="flex items-center justify-between text-[var(--ink-muted)]">
+						<span class="inline-flex items-center gap-1.5">
+							<Icon name="mingcute:heartbeat-line" class="text-sm text-[var(--rose)]" />
+							<span>最近更新</span>
+						</span>
+						<span
+							data-tea-last-update
+							data-last-post={lastPostIso}
+							class="font-mono font-medium text-[var(--ink-secondary)]"
+						>
+							—
+						</span>
+					</div>
+				)
+			}
+
+			{
+				siteConfig.analytics?.umamiAnalytics?.websiteId && (
+					<>
+						<div class="flex items-center justify-between text-[var(--ink-muted)]">
+							<span class="inline-flex items-center gap-1.5">
+								<Icon name="material-symbols:query-stats-rounded" class="text-sm text-[var(--slate)]" />
+								<span>总浏览量</span>
+							</span>
+							<UmamiStat
+								path=""
+								metric="pageviews"
+								icon="material-symbols:visibility-outline-rounded"
+								iconWrapperClass="hidden"
+								textClass="font-mono font-medium text-[var(--ink-secondary)] text-xs"
+							/>
+						</div>
+						<div class="flex items-center justify-between text-[var(--ink-muted)]">
+							<span class="inline-flex items-center gap-1.5">
+								<Icon name="material-symbols:groups-outline-rounded" class="text-sm text-[var(--accent)]" />
+								<span>总访客数</span>
+							</span>
+							<UmamiStat
+								path=""
+								metric="visitors"
+								icon="material-symbols:groups-outline-rounded"
+								iconWrapperClass="hidden"
+								textClass="font-mono font-medium text-[var(--ink-secondary)] text-xs"
+							/>
+						</div>
+					</>
+				)
+			}
+		</div>
+	</section>
+</aside>
+
+<script>
+	let pageViewsReqId = 0;
+
+	function resolveRouteLabel(pathname: string): string {
+		if (pathname === "/" || /^\/\d+\/?$/.test(pathname)) return "首页";
+		if (pathname.startsWith("/posts/")) return "文章页";
+		if (pathname.startsWith("/about")) return "关于";
+		if (pathname.startsWith("/friends")) return "友链";
+		if (pathname.startsWith("/schedule_converter")) return "课表转换";
+		if (pathname.startsWith("/schedule")) return "课程表";
+		if (pathname.startsWith("/archive")) return "归档";
+		if (pathname.startsWith("/sponsor")) return "赞助";
+		if (pathname.startsWith("/rss")) return "RSS";
+		if (pathname.startsWith("/search")) return "搜索";
+		return "当前页";
+	}
+
+	function normalizePagePath(pathname: string): string {
+		const clean = pathname.replace(/\/{2,}/g, "/");
+		if (clean === "/") return "/";
+		return clean.endsWith("/") ? clean : `${clean}/`;
+	}
+
+	async function updateCurrentPageViews() {
+		const card = document.getElementById("tea-page-views-card");
+		const pvEl = document.getElementById("tea-current-pageviews");
+		const uvEl = document.getElementById("tea-current-visitors");
+		const routeEl = document.getElementById("tea-page-views-route");
+		if (!card || !pvEl || !uvEl) return;
+
+		const reqId = ++pageViewsReqId;
+		const normalizedPath = normalizePagePath(window.location.pathname);
+
+		if (routeEl) {
+			routeEl.textContent = resolveRouteLabel(normalizedPath);
+		}
+
+		const statsApi = (window as any).FireflyUmamiStats;
+		if (!statsApi?.fetchStats) {
+			pvEl.textContent = "—";
+			uvEl.textContent = "—";
+			return;
+		}
+
+		pvEl.style.opacity = "0.45";
+		uvEl.style.opacity = "0.45";
+
+		try {
+			const stats = await statsApi.fetchStats(normalizedPath);
+			if (reqId !== pageViewsReqId) return;
+
+			const getVal = (raw: any) =>
+				typeof raw === "number"
+					? raw
+					: Number.isFinite(Number(raw?.value))
+						? Number(raw.value)
+						: 0;
+
+			pvEl.textContent = String(Math.max(0, Math.round(getVal(stats?.pageviews))));
+			uvEl.textContent = String(Math.max(0, Math.round(getVal(stats?.visitors))));
+		} catch {
+			if (reqId !== pageViewsReqId) return;
+			pvEl.textContent = "—";
+			uvEl.textContent = "—";
+		} finally {
+			if (reqId === pageViewsReqId) {
+				pvEl.style.opacity = "1";
+				uvEl.style.opacity = "1";
+			}
+		}
+	}
+
+	function updateLeftStats() {
+		document.querySelectorAll<HTMLElement>("[data-tea-last-update]").forEach((el) => {
+			const iso = el.dataset.lastPost;
+			if (!iso) return;
+			const diffDays = Math.floor(
+				(Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24),
+			);
+			if (diffDays <= 0) {
+				el.textContent = "今天";
+			} else {
+				el.textContent = `${diffDays} 天前`;
+			}
+		});
+		updateCurrentPageViews();
+	}
+
+	updateLeftStats();
+	document.addEventListener("astro:page-load", updateLeftStats);
+</script>

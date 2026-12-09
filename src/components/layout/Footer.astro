@@ -1,83 +1,92 @@
 ---
 import fs from "node:fs";
 import path from "node:path";
-import { footerConfig, profileConfig } from "@/config";
-import { url } from "@/utils/url-utils";
+import UmamiStat from "@/components/analytics/UmamiStat.astro";
+import { footerConfig, profileConfig, siteConfig } from "@/config";
 
-const currentYear = new Date().getFullYear();
-
-// 读取FooterConfig.html文件内容
 let customFooterHtml = "";
 if (footerConfig.enable) {
 	try {
-		const footerConfigPath = path.join(
+		const htmlPath = path.join(
 			process.cwd(),
 			"src",
 			"config",
 			"FooterConfig.html",
 		);
-		customFooterHtml = fs.readFileSync(footerConfigPath, "utf-8");
-		// 移除HTML注释
-		customFooterHtml = customFooterHtml.replace(/<!--[\s\S]*?-->/g, "").trim();
-	} catch (error) {
-		console.warn("FooterConfig.html文件读取失败:", error.message);
+		if (fs.existsSync(htmlPath)) {
+			customFooterHtml = fs.readFileSync(htmlPath, "utf-8").trim();
+		}
+	} catch {
+		// ignore
 	}
 }
+
+const currentYear = new Date().getFullYear();
+const startDate = siteConfig.siteStartDate || "2026-01-15";
 ---
 
-
-<div
-  class="transition border-t border-black/10 dark:border-white/15 my-10 border-dashed mx-32"
+<footer
+	transition:persist="tea-footer"
+	class="border-t border-[var(--border)] bg-[var(--bg-subtle)]/45 mt-auto"
 >
-</div>
+	<div
+		class="tea-shell py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-[var(--ink-muted)]"
+	>
+		<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+			<span>
+				&copy; {currentYear} {profileConfig.name}
+			</span>
+			<span class="text-[var(--ink-faint)]">·</span>
+			<span
+				data-tea-uptime
+				data-start={startDate}
+				class="font-mono text-[0.75rem]"
+			>
+				已营业 — 天
+			</span>
+			{
+				siteConfig.analytics?.umamiAnalytics?.websiteId && (
+					<>
+						<span class="text-[var(--ink-faint)]">·</span>
+						<UmamiStat
+							path=""
+							metric="pageviews"
+							icon="material-symbols:visibility-outline-rounded"
+							prefix="总浏览 "
+							iconWrapperClass="inline-flex items-center mr-1 text-[var(--slate)]"
+							iconClass="text-sm"
+							textClass="font-mono text-[0.75rem] text-[var(--ink-muted)]"
+						/>
+					</>
+				)
+			}
+		</div>
 
-<div
-  class="footer-panel transition mb-12 mx-auto flex w-full max-w-2xl flex-col items-center justify-center rounded-2xl px-6 py-4 shadow-lg shadow-black/5 dark:shadow-black/20"
->
-  <div class="transition text-75 text-sm text-center">
-    <div class="mb-2">
-      {customFooterHtml && <div set:html={customFooterHtml} />}
-    </div>
-    <div class="m-0.5">
-      &copy; <span id="copyright-year">{currentYear}</span>
-      {profileConfig.name}. All Rights Reserved. /
-      <a
-        class="transition link text-(--primary) font-medium"
-        target="_blank"
-        href={url("rss.xml")}>RSS</a
-      > /
-      <a
-        class="transition link text-(--primary) font-medium"
-        target="_blank"
-        href={url("sitemap-index.xml")}>Sitemap</a
-      >
-    </div>
-    <div class="m-0.5">
-      Powered by
-      <a
-        class="transition link text-(--primary) font-medium"
-        target="_blank"
-        href="https://astro.build">Astro</a
-      > &
-      <a
-        class="transition link text-(--primary) font-medium"
-        target="_blank"
-        href="https://github.com/CuteLeaf/Firefly">Firefly</a
-      >
-    </div>
-    <!-- 
-      注意：请勿随意修改或删除 "Powered by Astro & Firefly" 部分，这是对开源项目的尊重和支持。
-      如果您需要在底部增加内容，请在src/config/footerConfig.ts中修改enable属性为true，然后编辑src/config/FooterConfig.html文件。
-      您可以随意在src/config/FooterConfig.html中随意添加自定义内容，不需要修改Footer.astro文件。
-    -->
-  </div>
-</div>
+		{
+			customFooterHtml && (
+				<div
+					class="flex flex-wrap items-center text-[0.75rem] text-[var(--ink-muted)] [&_a]:hover:text-[var(--accent)] [&_a]:transition-colors"
+					set:html={customFooterHtml}
+				/>
+			)
+		}
+	</div>
+</footer>
 
-<style>
-  .footer-panel {
-    background-color: var(--card-bg-transparent);
-    border: 1px solid var(--line-divider);
-    backdrop-filter: blur(18px) saturate(1.15);
-    -webkit-backdrop-filter: blur(18px) saturate(1.15);
-  }
-</style>
+<script>
+	function updateAllUptimes() {
+		document.querySelectorAll<HTMLElement>("[data-tea-uptime]").forEach((el) => {
+			const startStr = el.dataset.start;
+			if (!startStr) return;
+			const start = new Date(startStr.replace(/-/g, "/"));
+			const days = Math.max(
+				1,
+				Math.floor((Date.now() - start.getTime()) / (1000 * 60 * 60 * 24)),
+			);
+			el.textContent = el.closest("footer") ? `已营业 ${days} 天` : `${days} 天`;
+		});
+	}
+
+	updateAllUptimes();
+	document.addEventListener("astro:page-load", updateAllUptimes);
+</script>
