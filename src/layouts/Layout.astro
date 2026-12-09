@@ -56,6 +56,8 @@ if (!lang) {
 	lang = `${siteConfig.lang}`;
 }
 const siteLang = lang.replace("_", "-");
+const isHomePage =
+	Astro.url.pathname === "/" || Astro.url.pathname === "/index.html";
 
 // Preconnect / DNS-prefetch origins for external avatar & analytics
 const preconnectOrigins = [
@@ -173,10 +175,17 @@ const preconnectOrigins = [
 			})();
 		</script>
 
-		<!-- First-visit legacy style redesign intro check (zero flash before paint) -->
+		<!-- First-visit legacy style redesign intro check (homepage only; direct subpage visits auto-mark as seen) -->
 		<script is:inline>
 			(() => {
 				try {
+					const path = window.location.pathname;
+					const isHome = path === "/" || path === "/index.html";
+					if (!isHome) {
+						window.__teaRedesignSeen = true;
+						localStorage.setItem("tea_redesign_v2_seen", "1");
+						return;
+					}
 					const isPreview = new URLSearchParams(window.location.search).has(
 						"preview-redesign",
 					);
@@ -242,7 +251,7 @@ const preconnectOrigins = [
 		}
 	</head>
 	<body>
-		<RedesignIntro />
+		{isHomePage && <RedesignIntro />}
 
 		<div transition:persist="music-manager-host">
 			<MusicManager />
