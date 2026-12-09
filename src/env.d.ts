@@ -37,6 +37,7 @@ declare global {
 			fetchStats: (path?: string) => Promise<unknown>;
 			init: (root?: ParentNode) => void;
 		};
+		__teaPreloader?: import("./utils/page-preloader").TeaPreloaderAPI;
 	}
 }
 

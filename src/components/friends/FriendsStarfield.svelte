@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick as svelteTick } from "svelte";
+	import {
+		dnsPrefetchOrigins,
+		prewarmExternalUrl,
+	} from "@/utils/page-preloader";
 
 	export interface StarFriend {
 		title: string;
@@ -427,6 +431,9 @@
 		.filter((idx) => idx >= 0);
 
 	$: pickedFriend = pickedIndex !== null ? friends[pickedIndex] : null;
+	$: if (pickedFriend && typeof window !== "undefined") {
+		prewarmExternalUrl(resolveHref(pickedFriend.siteurl));
+	}
 	$: pickedAccent =
 		pickedIndex !== null && pickedFriend
 			? getFriendAccent(pickedFriend, pickedIndex)
@@ -2821,6 +2828,8 @@
 	}
 
 	onMount(() => {
+		dnsPrefetchOrigins(friends.map((f) => resolveHref(f.siteurl)));
+
 		const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
 		prefersReducedMotion = mql.matches;
 		const onMql = () => (prefersReducedMotion = mql.matches);

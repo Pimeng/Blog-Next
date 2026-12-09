@@ -25,9 +25,33 @@ const title = friendsPageConfig.title || i18n(I18nKey.friends);
 const description =
 	friendsPageConfig.description || i18n(I18nKey.friendsDescription);
 const showApply = friendsPageConfig.showCustomContent !== false;
+
+const friendOrigins = Array.from(
+	new Set(
+		items
+			.map((item) => {
+				const raw = item.siteurl?.trim() || "";
+				if (!raw) return "";
+				const full = raw.startsWith("//")
+					? `https:${raw}`
+					: /^https?:\/\//i.test(raw)
+						? raw
+						: `https://${raw}`;
+				try {
+					return new URL(full).origin;
+				} catch {
+					return "";
+				}
+			})
+			.filter(Boolean),
+	),
+);
 ---
 
 <Layout title={title} description={description}>
+	<Fragment slot="head">
+		{friendOrigins.map((origin) => <link rel="dns-prefetch" href={origin} />)}
+	</Fragment>
 	<Navbar />
 
 	<main transition:name="tea-main-pane" class="flex-1 w-full">

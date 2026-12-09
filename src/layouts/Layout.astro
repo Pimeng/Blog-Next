@@ -276,6 +276,8 @@ const preconnectOrigins = [
 		{enableLightbox && <FancyboxManager />}
 
 		<script>
+			import { initHotPagePreloader } from "@/utils/page-preloader";
+
 			function initThemeEngine() {
 				const win = window as any;
 				if (win.__teaThemeListenersBound) return;
@@ -446,6 +448,7 @@ const preconnectOrigins = [
 
 			initThemeEngine();
 			enhanceMarkdownContainers();
+			initHotPagePreloader();
 			document.addEventListener("astro:page-load", enhanceMarkdownContainers);
 		</script>
 	</body>
