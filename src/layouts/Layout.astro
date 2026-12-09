@@ -8,6 +8,7 @@ import UmamiStatsProvider from "@components/analytics/UmamiStatsProvider.astro";
 import FancyboxManager from "@components/features/FancyboxManager.astro";
 import FontManager from "@components/features/FontManager.astro";
 import MusicManager from "@components/features/MusicManager.astro";
+import RedesignIntro from "@components/features/RedesignIntro.astro";
 import { expressiveCodeConfig, profileConfig, siteConfig } from "@/config";
 import { defaultFavicons } from "@/constants/icon";
 import type { Favicon } from "@/types/config";
@@ -261,6 +262,28 @@ const siteLang = lang.replace("_", "-");
 			})();
 		</script>
 
+		<!-- First-visit legacy style redesign intro check (zero flash before paint) -->
+		<script is:inline>
+			(() => {
+				try {
+					const isPreview = new URLSearchParams(window.location.search).has(
+						"preview-redesign",
+					);
+					const seen =
+						window.__teaRedesignSeen === true ||
+						localStorage.getItem("tea_redesign_v2_seen") === "1";
+					if (isPreview || !seen) {
+						document.documentElement.setAttribute(
+							"data-tea-legacy-intro",
+							"active",
+						);
+					}
+				} catch {
+					// If storage is unavailable, skip forcing the intro on repeat navigations
+				}
+			})();
+		</script>
+
 		<ClientRouter />
 
 		<slot name="head" />
@@ -308,6 +331,8 @@ const siteLang = lang.replace("_", "-");
 		}
 	</head>
 	<body>
+		<RedesignIntro />
+
 		<div transition:persist="music-manager-host">
 			<MusicManager />
 		</div>

@@ -1,0 +1,1339 @@
+---
+import { getImage } from "astro:assets";
+import desktopWallpaperImg from "@/assets/images/wallpaper/d1.jpg";
+import mobileWallpaperImg from "@/assets/images/wallpaper/m1.jpg";
+import { announcementConfig, profileConfig, siteConfig } from "@/config";
+import {
+	getCategoryList,
+	getSortedPosts,
+	getTagList,
+} from "@/utils/content-utils";
+import { url } from "@/utils/url-utils";
+
+const [allPosts, allCategories, allTags, desktopBg, mobileBg] =
+	await Promise.all([
+		getSortedPosts(),
+		getCategoryList(),
+		getTagList(),
+		getImage({
+			src: desktopWallpaperImg,
+			width: 1440,
+			format: "webp",
+			quality: 72,
+		}),
+		getImage({
+			src: mobileWallpaperImg,
+			width: 720,
+			format: "webp",
+			quality: 72,
+		}),
+	]);
+
+const previewPosts = allPosts.slice(0, 3);
+const previewCategories = allCategories.slice(0, 5);
+const avatarUrl = profileConfig.avatar?.startsWith("/")
+	? url(profileConfig.avatar)
+	: profileConfig.avatar;
+
+function formatDate(date: Date): string {
+	const y = date.getFullYear();
+	const m = String(date.getMonth() + 1).padStart(2, "0");
+	const d = String(date.getDate()).padStart(2, "0");
+	return `${y}-${m}-${d}`;
+}
+
+const now = new Date();
+const calYear = now.getFullYear();
+const calMonth = now.getMonth() + 1;
+const calDay = now.getDate();
+const daysInMonth = new Date(calYear, calMonth, 0).getDate();
+const firstWeekday = new Date(calYear, calMonth - 1, 1).getDay();
+const calCells: (number | null)[] = [
+	...Array(firstWeekday).fill(null),
+	...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+];
+---
+
+<div
+	id="tea-legacy-intro"
+	class="tea-legacy-root"
+	data-bg-desktop={desktopBg.src}
+	data-bg-mobile={mobileBg.src}
+	role="presentation"
+>
+	<!-- 1. Old-style blog stage (Firefly / Fuwari hue-250 overlay aesthetic) -->
+	<div id="tea-legacy-stage" class="tea-legacy-stage" aria-hidden="true">
+		<div id="tea-legacy-wallpaper" class="tea-legacy-wallpaper"></div>
+		<div class="tea-legacy-wallpaper-tint"></div>
+
+		<!-- Old floating top navbar -->
+		<header class="tea-legacy-navbar">
+			<div class="tea-legacy-navbar-inner">
+				<div class="tea-legacy-brand">
+					<img
+						src={avatarUrl}
+						alt=""
+						width="28"
+						height="28"
+						decoding="async"
+						class="tea-legacy-brand-avatar"
+					/>
+					<span class="tea-legacy-brand-title">{siteConfig.title}</span>
+				</div>
+
+				<nav class="tea-legacy-nav-links">
+					<span class="tea-legacy-nav-item is-active">主页</span>
+					<span class="tea-legacy-nav-item">归档</span>
+					<span class="tea-legacy-nav-item">友链</span>
+					<span class="tea-legacy-nav-item">关于</span>
+					<span class="tea-legacy-nav-item">链接</span>
+				</nav>
+
+				<div class="tea-legacy-nav-actions">
+					<div class="tea-legacy-search-pill">
+						<svg
+							viewBox="0 0 24 24"
+							width="14"
+							height="14"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+						>
+							<circle cx="11" cy="11" r="7"></circle>
+							<path d="m20 20-3.5-3.5"></path>
+						</svg>
+						<span>搜索</span>
+					</div>
+					<span class="tea-legacy-icon-btn">
+						<svg
+							viewBox="0 0 24 24"
+							width="15"
+							height="15"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+						>
+							<circle cx="12" cy="12" r="4"></circle>
+							<path
+								d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"
+							></path>
+						</svg>
+					</span>
+				</div>
+			</div>
+		</header>
+
+		<!-- Old 3-column Firefly grid -->
+		<div class="tea-legacy-grid">
+			<!-- Left Sidebar -->
+			<aside class="tea-legacy-left">
+				<div class="tea-legacy-card tea-legacy-profile">
+					<div class="tea-legacy-avatar-wrap">
+						<img
+							src={avatarUrl}
+							alt=""
+							width="160"
+							height="160"
+							decoding="async"
+							class="tea-legacy-avatar"
+						/>
+					</div>
+					<div class="tea-legacy-profile-name">{profileConfig.name}</div>
+					<div class="tea-legacy-profile-bar"></div>
+					<div class="tea-legacy-profile-bio">{profileConfig.bio}</div>
+					<div class="tea-legacy-social-row">
+						<span class="tea-legacy-social-dot"></span>
+						<span class="tea-legacy-social-dot"></span>
+						<span class="tea-legacy-social-dot"></span>
+						<span class="tea-legacy-social-dot"></span>
+					</div>
+				</div>
+
+				<div class="tea-legacy-card tea-legacy-widget">
+					<div class="tea-legacy-widget-title">
+						{announcementConfig.title || "公告"}
+					</div>
+					<p class="tea-legacy-widget-text">
+						{announcementConfig.content}
+					</p>
+				</div>
+
+				<div class="tea-legacy-card tea-legacy-widget">
+					<div class="tea-legacy-widget-title">分类</div>
+					<div class="tea-legacy-cat-list">
+						{
+							previewCategories.map((cat) => (
+								<div class="tea-legacy-cat-row">
+									<span>{cat.name}</span>
+									<span class="tea-legacy-cat-badge">{cat.count}</span>
+								</div>
+							))
+						}
+					</div>
+				</div>
+			</aside>
+
+			<!-- Center Feed -->
+			<main class="tea-legacy-center">
+				<div class="tea-legacy-card tea-legacy-catbar">
+					<span class="tea-legacy-catbar-pill is-active">全部</span>
+					{
+						previewCategories.map((cat) => (
+							<span class="tea-legacy-catbar-pill">{cat.name}</span>
+						))
+					}
+				</div>
+
+				<div class="tea-legacy-post-list">
+					{
+						previewPosts.map((post) => (
+							<article class="tea-legacy-card tea-legacy-post-card">
+								<div class="tea-legacy-post-body">
+									<div class="tea-legacy-post-title">{post.data.title}</div>
+									<div class="tea-legacy-post-meta">
+										<span>{formatDate(post.data.published)}</span>
+										{post.data.category && (
+											<>
+												<span class="tea-legacy-meta-sep">/</span>
+												<span>{post.data.category}</span>
+											</>
+										)}
+										{post.data.tags && post.data.tags.length > 0 && (
+											<>
+												<span class="tea-legacy-meta-sep">/</span>
+												<span>#{post.data.tags[0]}</span>
+											</>
+										)}
+									</div>
+									{post.data.description && (
+										<p class="tea-legacy-post-desc">{post.data.description}</p>
+									)}
+								</div>
+								<div class="tea-legacy-post-enter">
+									<svg
+										viewBox="0 0 24 24"
+										width="20"
+										height="20"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2.2"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+									>
+										<path d="m9 18 6-6-6-6"></path>
+									</svg>
+								</div>
+							</article>
+						))
+					}
+				</div>
+			</main>
+
+			<!-- Right Sidebar -->
+			<aside class="tea-legacy-right">
+				<div class="tea-legacy-card tea-legacy-widget">
+					<div class="tea-legacy-widget-title">站点统计</div>
+					<div class="tea-legacy-stats-list">
+						<div class="tea-legacy-stat-row">
+							<span>文章数目</span>
+							<strong>{allPosts.length}</strong>
+						</div>
+						<div class="tea-legacy-stat-row">
+							<span>分类数目</span>
+							<strong>{allCategories.length}</strong>
+						</div>
+						<div class="tea-legacy-stat-row">
+							<span>标签数目</span>
+							<strong>{allTags.length}</strong>
+						</div>
+					</div>
+				</div>
+
+				<div class="tea-legacy-card tea-legacy-widget">
+					<div class="tea-legacy-widget-title">
+						{calYear} 年 {calMonth} 月
+					</div>
+					<div class="tea-legacy-cal-grid">
+						<span>日</span>
+						<span>一</span>
+						<span>二</span>
+						<span>三</span>
+						<span>四</span>
+						<span>五</span>
+						<span>六</span>
+						{
+							calCells.map((day) => (
+								<span
+									class:list={[
+										"tea-legacy-cal-cell",
+										day === calDay && "is-today",
+									]}
+								>
+									{day ?? ""}
+								</span>
+							))
+						}
+					</div>
+				</div>
+			</aside>
+		</div>
+	</div>
+
+	<!-- 2. Unclosable Redesign Announcement Modal -->
+	<div
+		id="tea-legacy-modal-backdrop"
+		class="tea-legacy-modal-backdrop"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="tea-legacy-modal-title"
+		aria-describedby="tea-legacy-modal-desc"
+	>
+		<div id="tea-legacy-modal" class="tea-legacy-modal">
+			<div class="tea-legacy-modal-badge">
+				<span class="tea-legacy-badge-dot"></span>
+				<span>好东西正在来临 · 一个新鲜的新外观</span>
+			</div>
+
+			<div class="tea-legacy-modal-header">
+				<h2 id="tea-legacy-modal-title" class="tea-legacy-modal-title">
+					嗨！向全新的 {siteConfig.title} 说你好
+				</h2>
+				<p class="tea-legacy-modal-sub">
+					坐回去并放松，一些很棒的更改正在发生
+				</p>
+			</div>
+
+			<p id="tea-legacy-modal-desc" class="tea-legacy-modal-desc">
+				嗨，你好！在你离开的期间，我们一直在幕后努力工作，以为你带来一个你将会爱上的全新的体验。在你可以潜入那些对你来说最重要的事情之前，请给我们的全新样式一次尝试 — 我们保证它值得这次点击！
+			</p>
+
+			<button
+				id="tea-legacy-enter-btn"
+				type="button"
+				class="tea-legacy-enter-btn"
+			>
+				<span>带我去新的样式</span>
+				<svg
+					viewBox="0 0 24 24"
+					width="18"
+					height="18"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2.3"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					class="tea-legacy-enter-arrow"
+				>
+					<path d="M5 12h14"></path>
+					<path d="m13 5 7 7-7 7"></path>
+				</svg>
+			</button>
+		</div>
+	</div>
+
+	<!-- 3. Button-Color Fullscreen Flood & Transition Layer -->
+	<div id="tea-legacy-flood" class="tea-legacy-flood" aria-hidden="true">
+		<div id="tea-legacy-flood-brand" class="tea-legacy-flood-brand">
+			<div class="tea-legacy-flood-title">{siteConfig.title}</div>
+			<div class="tea-legacy-flood-sub">
+				抓紧了！我们正在为你把事情准备好……
+			</div>
+		</div>
+	</div>
+</div>
+
+<style is:global>
+	/* Only display when first-visit (or preview) flag is set before paint */
+	html:not([data-tea-legacy-intro="active"]):not(
+			[data-tea-legacy-intro="covered"]
+		):not([data-tea-legacy-intro="revealing"])
+		#tea-legacy-intro {
+		display: none !important;
+	}
+
+	/* Lock scroll only while old style / modal is active; release behind the solid flood so scrollbar never causes a post-reveal shift */
+	html[data-tea-legacy-intro="active"] {
+		overflow: hidden !important;
+	}
+
+	.tea-legacy-root {
+		--legacy-hue: 250;
+		--legacy-primary: oklch(0.68 0.14 var(--legacy-hue));
+		--legacy-primary-soft: oklch(0.94 0.03 var(--legacy-hue));
+		--legacy-page-bg: oklch(0.95 0.01 var(--legacy-hue));
+		--legacy-card: rgb(255 255 255 / 0.72);
+		--legacy-card-border: rgb(255 255 255 / 0.55);
+		--legacy-ink: #222634;
+		--legacy-ink-sub: #545b70;
+		--legacy-ink-muted: #7c8499;
+		--legacy-new-accent: #ee7c37;
+		--legacy-new-accent-hover: #df6c27;
+
+		position: fixed;
+		inset: 0;
+		z-index: 99990;
+		font-family: var(--font-sans);
+		color: var(--legacy-ink);
+		overflow: hidden;
+	}
+
+	html.dark .tea-legacy-root {
+		--legacy-primary: oklch(0.75 0.14 var(--legacy-hue));
+		--legacy-primary-soft: oklch(0.32 0.04 var(--legacy-hue));
+		--legacy-page-bg: oklch(0.16 0.014 var(--legacy-hue));
+		--legacy-card: rgb(26 27 36 / 0.74);
+		--legacy-card-border: rgb(255 255 255 / 0.09);
+		--legacy-ink: #eef0f7;
+		--legacy-ink-sub: #b7bdd0;
+		--legacy-ink-muted: #8890a8;
+	}
+
+	/* --- Layer 1: Old-style stage --- */
+	.tea-legacy-stage {
+		position: absolute;
+		inset: 0;
+		background-color: var(--legacy-page-bg);
+		overflow: hidden;
+		pointer-events: none;
+		user-select: none;
+		transition: filter 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.tea-legacy-root[data-modal-open="true"] .tea-legacy-stage {
+		filter: blur(4px) saturate(0.92);
+		transform: scale(1.012);
+	}
+
+	.tea-legacy-stage.is-hidden {
+		display: none !important;
+	}
+
+	.tea-legacy-wallpaper {
+		position: absolute;
+		inset: 0;
+		background-size: cover;
+		background-position: center 20%;
+		background-repeat: no-repeat;
+		transform: scale(1.02);
+	}
+
+	.tea-legacy-wallpaper-tint {
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(
+			180deg,
+			oklch(0.96 0.015 250 / 0.42) 0%,
+			oklch(0.95 0.015 250 / 0.58) 100%
+		);
+	}
+
+	html.dark .tea-legacy-wallpaper-tint {
+		background: linear-gradient(
+			180deg,
+			oklch(0.15 0.02 250 / 0.62) 0%,
+			oklch(0.14 0.02 250 / 0.78) 100%
+		);
+	}
+
+	.tea-legacy-navbar {
+		position: relative;
+		z-index: 2;
+		max-width: 96rem;
+		margin: 0 auto 1rem;
+		padding: 0 1rem;
+	}
+
+	.tea-legacy-navbar-inner {
+		height: 4.25rem;
+		padding: 0 1.25rem;
+		border-radius: 0 0 1rem 1rem;
+		background: var(--legacy-card);
+		border: 1px solid var(--legacy-card-border);
+		border-top: none;
+		backdrop-filter: blur(14px);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		box-shadow: 0 6px 24px -10px rgb(20 26 48 / 0.16);
+	}
+
+	.tea-legacy-brand {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+
+	.tea-legacy-brand-avatar {
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 0.5rem;
+		object-fit: cover;
+	}
+
+	.tea-legacy-brand-title {
+		font-weight: 700;
+		font-size: 1rem;
+		color: var(--legacy-primary);
+	}
+
+	.tea-legacy-nav-links {
+		display: none;
+		align-items: center;
+		gap: 0.35rem;
+	}
+
+	@media (min-width: 768px) {
+		.tea-legacy-nav-links {
+			display: flex;
+		}
+	}
+
+	.tea-legacy-nav-item {
+		padding: 0.45rem 0.9rem;
+		border-radius: 0.6rem;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: var(--legacy-ink-sub);
+	}
+
+	.tea-legacy-nav-item.is-active {
+		color: var(--legacy-primary);
+		background: var(--legacy-primary-soft);
+	}
+
+	.tea-legacy-nav-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.tea-legacy-search-pill {
+		display: none;
+		align-items: center;
+		gap: 0.4rem;
+		height: 2.2rem;
+		padding: 0 0.85rem;
+		border-radius: 0.65rem;
+		background: rgb(125 135 170 / 0.12);
+		color: var(--legacy-ink-muted);
+		font-size: 0.8rem;
+	}
+
+	@media (min-width: 640px) {
+		.tea-legacy-search-pill {
+			display: flex;
+		}
+	}
+
+	.tea-legacy-icon-btn {
+		width: 2.2rem;
+		height: 2.2rem;
+		border-radius: 0.65rem;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: var(--legacy-ink-sub);
+		background: rgb(125 135 170 / 0.1);
+	}
+
+	.tea-legacy-grid {
+		position: relative;
+		z-index: 2;
+		max-width: 96rem;
+		margin: 0 auto;
+		padding: 0 1rem 2rem;
+		display: flex;
+		align-items: flex-start;
+		gap: 1rem;
+	}
+
+	.tea-legacy-left,
+	.tea-legacy-right {
+		display: none;
+		flex-direction: column;
+		gap: 1rem;
+		width: 17.5rem;
+		flex-shrink: 0;
+	}
+
+	@media (min-width: 1024px) {
+		.tea-legacy-left {
+			display: flex;
+		}
+	}
+
+	@media (min-width: 1280px) {
+		.tea-legacy-right {
+			display: flex;
+		}
+	}
+
+	.tea-legacy-center {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.tea-legacy-card {
+		background: var(--legacy-card);
+		border: 1px solid var(--legacy-card-border);
+		border-radius: 1rem;
+		backdrop-filter: blur(14px);
+		box-shadow: 0 8px 24px -12px rgb(20 26 48 / 0.14);
+	}
+
+	.tea-legacy-profile {
+		padding: 1.15rem;
+		text-align: center;
+	}
+
+	.tea-legacy-avatar-wrap {
+		width: 100%;
+		max-width: 11rem;
+		aspect-ratio: 1;
+		margin: 0 auto 0.85rem;
+		border-radius: 0.85rem;
+		overflow: hidden;
+	}
+
+	.tea-legacy-avatar {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.tea-legacy-profile-name {
+		font-weight: 700;
+		font-size: 1.15rem;
+		color: var(--legacy-ink);
+	}
+
+	.tea-legacy-profile-bar {
+		width: 1.4rem;
+		height: 0.22rem;
+		border-radius: 999px;
+		background: var(--legacy-primary);
+		margin: 0.45rem auto 0.55rem;
+	}
+
+	.tea-legacy-profile-bio {
+		font-size: 0.82rem;
+		color: var(--legacy-ink-muted);
+		margin-bottom: 0.85rem;
+	}
+
+	.tea-legacy-social-row {
+		display: flex;
+		justify-content: center;
+		gap: 0.5rem;
+	}
+
+	.tea-legacy-social-dot {
+		width: 2.1rem;
+		height: 2.1rem;
+		border-radius: 0.6rem;
+		background: var(--legacy-primary-soft);
+	}
+
+	.tea-legacy-widget {
+		padding: 1.1rem 1.2rem;
+	}
+
+	.tea-legacy-widget-title {
+		position: relative;
+		padding-left: 0.8rem;
+		font-weight: 700;
+		font-size: 0.95rem;
+		margin-bottom: 0.75rem;
+		color: var(--legacy-ink);
+	}
+
+	.tea-legacy-widget-title::before {
+		content: "";
+		position: absolute;
+		left: 0;
+		top: 0.18rem;
+		bottom: 0.18rem;
+		width: 0.24rem;
+		border-radius: 999px;
+		background: var(--legacy-primary);
+	}
+
+	.tea-legacy-widget-text {
+		font-size: 0.84rem;
+		line-height: 1.6;
+		color: var(--legacy-ink-sub);
+		margin: 0;
+	}
+
+	.tea-legacy-cat-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+
+	.tea-legacy-cat-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0.38rem 0.55rem;
+		border-radius: 0.55rem;
+		font-size: 0.84rem;
+		color: var(--legacy-ink-sub);
+	}
+
+	.tea-legacy-cat-badge {
+		padding: 0.1rem 0.48rem;
+		border-radius: 0.45rem;
+		font-size: 0.74rem;
+		font-weight: 600;
+		background: var(--legacy-primary-soft);
+		color: var(--legacy-primary);
+	}
+
+	.tea-legacy-catbar {
+		padding: 0.75rem 1rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem;
+	}
+
+	.tea-legacy-catbar-pill {
+		padding: 0.35rem 0.85rem;
+		border-radius: 0.6rem;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--legacy-ink-sub);
+		background: rgb(125 135 170 / 0.1);
+	}
+
+	.tea-legacy-catbar-pill.is-active {
+		color: #fff;
+		background: var(--legacy-primary);
+	}
+
+	.tea-legacy-post-list {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.tea-legacy-post-card {
+		display: flex;
+		align-items: stretch;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 1.35rem 1.35rem 1.35rem 1.6rem;
+	}
+
+	.tea-legacy-post-body {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.tea-legacy-post-title {
+		position: relative;
+		font-size: 1.3rem;
+		font-weight: 700;
+		line-height: 1.35;
+		color: var(--legacy-ink);
+		margin-bottom: 0.5rem;
+	}
+
+	.tea-legacy-post-title::before {
+		content: "";
+		position: absolute;
+		left: -0.9rem;
+		top: 0.25rem;
+		bottom: 0.25rem;
+		width: 0.26rem;
+		border-radius: 999px;
+		background: var(--legacy-primary);
+	}
+
+	.tea-legacy-post-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem;
+		font-size: 0.78rem;
+		color: var(--legacy-ink-muted);
+		margin-bottom: 0.65rem;
+	}
+
+	.tea-legacy-meta-sep {
+		opacity: 0.45;
+	}
+
+	.tea-legacy-post-desc {
+		margin: 0;
+		font-size: 0.88rem;
+		line-height: 1.65;
+		color: var(--legacy-ink-sub);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
+	.tea-legacy-post-enter {
+		display: none;
+		width: 3rem;
+		border-radius: 0.75rem;
+		background: var(--legacy-primary-soft);
+		color: var(--legacy-primary);
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
+	@media (min-width: 640px) {
+		.tea-legacy-post-enter {
+			display: flex;
+		}
+	}
+
+	.tea-legacy-stats-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
+	}
+
+	.tea-legacy-stat-row {
+		display: flex;
+		justify-content: space-between;
+		font-size: 0.84rem;
+		color: var(--legacy-ink-sub);
+	}
+
+	.tea-legacy-stat-row strong {
+		color: var(--legacy-primary);
+		font-weight: 700;
+	}
+
+	.tea-legacy-cal-grid {
+		display: grid;
+		grid-template-columns: repeat(7, 1fr);
+		gap: 0.25rem;
+		text-align: center;
+		font-size: 0.74rem;
+		color: var(--legacy-ink-muted);
+	}
+
+	.tea-legacy-cal-cell {
+		height: 1.7rem;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 0.45rem;
+		color: var(--legacy-ink-sub);
+	}
+
+	.tea-legacy-cal-cell.is-today {
+		background: var(--legacy-primary);
+		color: #fff;
+		font-weight: 700;
+	}
+
+	/* --- Layer 2: Unclosable Redesign Modal --- */
+	.tea-legacy-modal-backdrop {
+		position: absolute;
+		inset: 0;
+		z-index: 10;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 1.25rem;
+		background: rgb(16 18 28 / 0.32);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 0.42s ease;
+	}
+
+	.tea-legacy-root[data-modal-open="true"] .tea-legacy-modal-backdrop {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	.tea-legacy-modal-backdrop.is-hidden {
+		display: none !important;
+	}
+
+	.tea-legacy-modal {
+		width: 100%;
+		max-width: 27.5rem;
+		padding: 1.75rem 1.75rem 1.6rem;
+		border-radius: 1.35rem;
+		background: rgb(252 250 247 / 0.94);
+		border: 1px solid rgb(238 124 55 / 0.24);
+		backdrop-filter: blur(20px);
+		box-shadow:
+			0 24px 64px -16px rgb(18 16 14 / 0.34),
+			0 0 0 1px rgb(255 255 255 / 0.65) inset;
+		color: #1c1917;
+		transform: translateY(18px) scale(0.95);
+		opacity: 0;
+		transition:
+			transform 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+			opacity 0.4s ease;
+	}
+
+	html.dark .tea-legacy-modal {
+		background: rgb(29 26 24 / 0.94);
+		border-color: rgb(238 124 55 / 0.32);
+		box-shadow:
+			0 28px 72px -16px rgb(0 0 0 / 0.65),
+			0 0 0 1px rgb(255 255 255 / 0.06) inset;
+		color: #f0ece6;
+	}
+
+	.tea-legacy-root[data-modal-open="true"] .tea-legacy-modal {
+		transform: translateY(0) scale(1);
+		opacity: 1;
+	}
+
+	.tea-legacy-root[data-flooding="true"] .tea-legacy-modal {
+		opacity: 0;
+		transform: scale(0.96);
+		transition:
+			opacity 0.22s ease,
+			transform 0.22s ease;
+	}
+
+	.tea-legacy-modal-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		padding: 0.28rem 0.72rem;
+		border-radius: 999px;
+		font-size: 0.74rem;
+		font-weight: 600;
+		color: #df6c27;
+		background: rgb(238 124 55 / 0.12);
+		border: 1px solid rgb(238 124 55 / 0.26);
+		margin-bottom: 1.1rem;
+	}
+
+	html.dark .tea-legacy-modal-badge {
+		color: #f59457;
+		background: rgb(238 124 55 / 0.16);
+	}
+
+	.tea-legacy-badge-dot {
+		width: 0.45rem;
+		height: 0.45rem;
+		border-radius: 999px;
+		background: var(--legacy-new-accent);
+		box-shadow: 0 0 0 3px rgb(238 124 55 / 0.24);
+	}
+
+	.tea-legacy-modal-header {
+		margin-bottom: 0.95rem;
+	}
+
+	.tea-legacy-modal-title {
+		margin: 0;
+		font-size: 1.25rem;
+		font-weight: 700;
+		line-height: 1.3;
+		letter-spacing: -0.01em;
+	}
+
+	.tea-legacy-modal-sub {
+		margin: 0.2rem 0 0;
+		font-size: 0.82rem;
+		color: #7f766d;
+	}
+
+	html.dark .tea-legacy-modal-sub {
+		color: #9b928a;
+	}
+
+	.tea-legacy-modal-desc {
+		margin: 0 0 1.4rem;
+		font-size: 0.9rem;
+		line-height: 1.7;
+		color: #544d47;
+	}
+
+	html.dark .tea-legacy-modal-desc {
+		color: #c2bbb3;
+	}
+
+	.tea-legacy-enter-btn {
+		width: 100%;
+		height: 3rem;
+		padding: 0 1.25rem;
+		border: none;
+		border-radius: 0.85rem;
+		background: var(--legacy-new-accent);
+		color: #ffffff;
+		font-family: inherit;
+		font-size: 0.96rem;
+		font-weight: 700;
+		letter-spacing: 0.01em;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		cursor: pointer;
+		box-shadow: 0 10px 26px -6px rgb(238 124 55 / 0.52);
+		transition:
+			background-color 0.2s ease,
+			transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+			box-shadow 0.2s ease;
+	}
+
+	.tea-legacy-enter-btn:hover {
+		background: var(--legacy-new-accent-hover);
+		transform: translateY(-1px);
+		box-shadow: 0 14px 30px -6px rgb(238 124 55 / 0.62);
+	}
+
+	.tea-legacy-enter-btn:active {
+		transform: scale(0.985);
+	}
+
+	.tea-legacy-enter-btn:focus-visible {
+		outline: 2px solid var(--legacy-new-accent);
+		outline-offset: 3px;
+	}
+
+	.tea-legacy-enter-btn:hover .tea-legacy-enter-arrow {
+		transform: translateX(3px);
+	}
+
+	.tea-legacy-enter-arrow {
+		transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	@keyframes teaLegacyBtnNudge {
+		0%,
+		100% {
+			transform: scale(1);
+		}
+		35% {
+			transform: scale(1.03);
+			box-shadow: 0 12px 32px -4px rgb(238 124 55 / 0.72);
+		}
+		70% {
+			transform: scale(0.99);
+		}
+	}
+
+	.tea-legacy-enter-btn.is-nudged {
+		animation: teaLegacyBtnNudge 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	/* --- Layer 3: Full-screen Color Flood Transition --- */
+	@property --tea-flood-hole {
+		syntax: "<length>";
+		initial-value: 0px;
+		inherits: false;
+	}
+
+	@keyframes teaFloodIrisReveal {
+		from {
+			--tea-flood-hole: 0px;
+		}
+		to {
+			--tea-flood-hole: var(--tea-flood-hole-end, 2200px);
+		}
+	}
+
+	/* Subtle settle-in for the newly revealed blog page underneath */
+	html[data-tea-legacy-intro="revealing"] body > header,
+	html[data-tea-legacy-intro="revealing"] body > main,
+	html[data-tea-legacy-intro="revealing"] body > footer {
+		animation: teaNewPageSettle 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+
+	@keyframes teaNewPageSettle {
+		from {
+			opacity: 0.72;
+			transform: scale(0.975) translateY(10px);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1) translateY(0);
+		}
+	}
+
+	.tea-legacy-flood {
+		position: fixed;
+		inset: 0;
+		z-index: 30;
+		background: var(--legacy-new-accent);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		pointer-events: none;
+		opacity: 0;
+		clip-path: circle(0px at 50% 50%);
+		will-change: clip-path, opacity, mask-image, -webkit-mask-image;
+	}
+
+	.tea-legacy-flood.is-expanding {
+		opacity: 1;
+		pointer-events: auto;
+		transition: clip-path 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.tea-legacy-flood.is-revealing {
+		--tea-flood-hole: 0px;
+		pointer-events: none;
+		-webkit-mask-image: radial-gradient(
+			circle at 50% 50%,
+			transparent calc(var(--tea-flood-hole) - var(--tea-flood-feather, 110px)),
+			#000 var(--tea-flood-hole)
+		);
+		mask-image: radial-gradient(
+			circle at 50% 50%,
+			transparent calc(var(--tea-flood-hole) - var(--tea-flood-feather, 110px)),
+			#000 var(--tea-flood-hole)
+		);
+		animation: teaFloodIrisReveal 0.76s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+	}
+
+	.tea-legacy-flood-brand {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.65rem;
+		color: #ffffff;
+		text-align: center;
+		opacity: 0;
+		transform: translateY(12px) scale(0.96);
+		transition:
+			opacity 0.32s ease,
+			transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.tea-legacy-flood-brand.is-visible {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+
+	.tea-legacy-flood-brand.is-leaving {
+		opacity: 0;
+		transform: translateY(-8px) scale(1.03);
+		transition:
+			opacity 0.24s ease,
+			transform 0.28s ease;
+	}
+
+	.tea-legacy-flood-title {
+		font-size: 1.5rem;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+	}
+
+	.tea-legacy-flood-sub {
+		font-size: 0.86rem;
+		opacity: 0.9;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tea-legacy-stage,
+		.tea-legacy-modal-backdrop,
+		.tea-legacy-modal,
+		.tea-legacy-flood,
+		.tea-legacy-flood-brand {
+			transition-duration: 0.18s !important;
+		}
+
+		.tea-legacy-flood.is-revealing {
+			animation: none !important;
+			-webkit-mask-image: none !important;
+			mask-image: none !important;
+			opacity: 0;
+			transition: opacity 0.2s ease !important;
+		}
+
+		html[data-tea-legacy-intro="revealing"] body > header,
+		html[data-tea-legacy-intro="revealing"] body > main,
+		html[data-tea-legacy-intro="revealing"] body > footer {
+			animation: none !important;
+		}
+	}
+</style>
+
+<script is:inline>
+	(() => {
+		const STORAGE_KEY = "tea_redesign_v2_seen";
+
+		function initRedesignIntro() {
+			const rootEl = document.documentElement;
+			const overlay = document.getElementById("tea-legacy-intro");
+			if (!overlay) return;
+
+			if (rootEl.getAttribute("data-tea-legacy-intro") !== "active") {
+				overlay.remove();
+				return;
+			}
+
+			if (overlay.dataset.initialized === "true") return;
+			overlay.dataset.initialized = "true";
+
+			// Lazily assign legacy wallpaper only when active (zero bandwidth cost for returning visitors)
+			const wallpaperEl = document.getElementById("tea-legacy-wallpaper");
+			if (wallpaperEl) {
+				const isMobile = window.matchMedia("(max-width: 767px)").matches;
+				const bgUrl = isMobile
+					? overlay.dataset.bgMobile
+					: overlay.dataset.bgDesktop;
+				if (bgUrl) {
+					wallpaperEl.style.backgroundImage = `url("${bgUrl}")`;
+				}
+			}
+
+			const stage = document.getElementById("tea-legacy-stage");
+			const backdrop = document.getElementById("tea-legacy-modal-backdrop");
+			const enterBtn = document.getElementById("tea-legacy-enter-btn");
+			const flood = document.getElementById("tea-legacy-flood");
+			const floodBrand = document.getElementById("tea-legacy-flood-brand");
+
+			const prefersReduced = window.matchMedia(
+				"(prefers-reduced-motion: reduce)",
+			).matches;
+			const isPreview = new URLSearchParams(window.location.search).has(
+				"preview-redesign",
+			);
+
+			// Show the old style briefly first, then pop up the unclosable modal
+			window.setTimeout(
+				() => {
+					overlay.setAttribute("data-modal-open", "true");
+					if (enterBtn) {
+						enterBtn.focus({ preventScroll: true });
+					}
+				},
+				prefersReduced ? 80 : 480,
+			);
+
+			// Clicking outside does NOT close; gently nudge the CTA button instead
+			if (backdrop && enterBtn) {
+				backdrop.addEventListener("click", (e) => {
+					if (e.target === backdrop) {
+						enterBtn.classList.remove("is-nudged");
+						void enterBtn.offsetWidth;
+						enterBtn.classList.add("is-nudged");
+					}
+				});
+			}
+
+			// Block Escape key so the modal cannot be dismissed
+			const onKeyDown = (e) => {
+				if (e.key === "Escape") {
+					e.preventDefault();
+					e.stopPropagation();
+					if (enterBtn) {
+						enterBtn.classList.remove("is-nudged");
+						void enterBtn.offsetWidth;
+						enterBtn.classList.add("is-nudged");
+					}
+				}
+			};
+			window.addEventListener("keydown", onKeyDown, true);
+
+			let transitioning = false;
+			if (enterBtn && flood) {
+				enterBtn.addEventListener("click", () => {
+					if (transitioning) return;
+					transitioning = true;
+
+					if (!isPreview) {
+						window.__teaRedesignSeen = true;
+						try {
+							localStorage.setItem(STORAGE_KEY, "1");
+						} catch {
+							// Ignore storage quota / privacy mode errors
+						}
+					}
+
+					const rect = enterBtn.getBoundingClientRect();
+					const cx = Math.round(rect.left + rect.width / 2);
+					const cy = Math.round(rect.top + rect.height / 2);
+					const startR = Math.max(24, Math.round(rect.height / 2));
+					const maxR = Math.ceil(
+						Math.hypot(
+							Math.max(cx, window.innerWidth - cx),
+							Math.max(cy, window.innerHeight - cy),
+						) + 48,
+					);
+
+					// Match button's exact computed background color
+					const btnColor =
+						window.getComputedStyle(enterBtn).backgroundColor || "#ee7c37";
+					flood.style.backgroundColor = btnColor;
+					flood.style.clipPath = `circle(${startR}px at ${cx}px ${cy}px)`;
+					flood.style.opacity = "1";
+
+					overlay.setAttribute("data-flooding", "true");
+
+					// Force style flush then expand the button color across the entire viewport
+					requestAnimationFrame(() => {
+						requestAnimationFrame(() => {
+							flood.classList.add("is-expanding");
+							flood.style.clipPath = `circle(${maxR}px at ${cx}px ${cy}px)`;
+						});
+					});
+
+					const expandMs = prefersReduced ? 180 : 620;
+					const holdMs = prefersReduced ? 180 : 560;
+					const revealMs = prefersReduced ? 220 : 780;
+
+					// Precompute radial iris exit geometry from viewport center
+					const feather = Math.round(
+						Math.min(
+							160,
+							Math.max(
+								84,
+								Math.hypot(window.innerWidth, window.innerHeight) * 0.08,
+							),
+						),
+					);
+					const holeEnd = Math.ceil(
+						Math.hypot(window.innerWidth / 2, window.innerHeight / 2) +
+							feather +
+							32,
+					);
+					flood.style.setProperty("--tea-flood-feather", `${feather}px`);
+					flood.style.setProperty("--tea-flood-hole-end", `${holeEnd}px`);
+
+					// Phase 2: Button color has filled the screen -> swap out old style underneath,
+					// unlock scroll behind the opaque flood so scrollbar settles before reveal, & show transition beat
+					window.setTimeout(() => {
+						if (stage) stage.classList.add("is-hidden");
+						if (backdrop) backdrop.classList.add("is-hidden");
+						rootEl.setAttribute("data-tea-legacy-intro", "covered");
+						if (floodBrand) floodBrand.classList.add("is-visible");
+					}, expandMs);
+
+					// Phase 3: Iris reveal exit — open a feathered radial window from center to reveal the new-style blog
+					window.setTimeout(() => {
+						if (floodBrand) {
+							floodBrand.classList.remove("is-visible");
+							floodBrand.classList.add("is-leaving");
+						}
+						rootEl.setAttribute("data-tea-legacy-intro", "revealing");
+						flood.classList.add("is-revealing");
+					}, expandMs + holdMs);
+
+					// Phase 4: Clean up completely
+					window.setTimeout(() => {
+						window.removeEventListener("keydown", onKeyDown, true);
+						rootEl.removeAttribute("data-tea-legacy-intro");
+						overlay.remove();
+					}, expandMs + holdMs + revealMs + 40);
+				});
+			}
+		}
+
+		initRedesignIntro();
+	})();
+</script>
