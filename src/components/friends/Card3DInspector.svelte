@@ -217,8 +217,8 @@
 						title={`访问 ${pickedFriend.title}`}
 						data-visit-arrow
 						class="star-visit-arrow group/arrow"
-						class:is-arrow-entering={pickupPhase === "entering"}
-						class:is-arrow-closing={pickupPhase === "closing"}
+						class:is-arrow-entering={card3d.pickupPhase === "entering"}
+						class:is-arrow-closing={card3d.pickupPhase === "closing"}
 						on:click={(e) => onVisitClick(e, pickedFriend)}
 					>
 						<svg
