@@ -96,7 +96,7 @@ export const friendsConfig: FriendLink[] = [
   },
   {
     title: "弦塔",
-    imgurl: "https://blog.xtower.site/assets/images/avatar.webp",
+    imgurl: "https://xtower.site/assets/images/avatar.webp",
     desc: "「如何？为你描绘的这个世界？」",
     siteurl: "//blog.xtower.site",
     tags: ["Blog"],
