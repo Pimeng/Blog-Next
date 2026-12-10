@@ -123,10 +123,15 @@ export function initHomeFeed(): void {
 		}
 
 		cards.sort((a, b) => {
+			const pinDiff =
+				Number(b.dataset.pinned || 0) - Number(a.dataset.pinned || 0);
+			if (pinDiff !== 0) return pinDiff;
+
 			if (mode === "latest") {
-				const pinDiff =
-					Number(b.dataset.pinned || 0) - Number(a.dataset.pinned || 0);
-				if (pinDiff !== 0) return pinDiff;
+				const latestDiff =
+					Number(b.dataset.latest || b.dataset.published || 0) -
+					Number(a.dataset.latest || a.dataset.published || 0);
+				if (latestDiff !== 0) return latestDiff;
 				return (
 					Number(b.dataset.published || 0) - Number(a.dataset.published || 0)
 				);
@@ -141,7 +146,10 @@ export function initHomeFeed(): void {
 			if (va !== vb) {
 				return mode === "views" ? vb - va : va - vb;
 			}
-			return Number(b.dataset.published || 0) - Number(a.dataset.published || 0);
+			return (
+				Number(b.dataset.latest || b.dataset.published || 0) -
+				Number(a.dataset.latest || a.dataset.published || 0)
+			);
 		});
 
 		const frag = document.createDocumentFragment();
@@ -186,7 +194,7 @@ export function initHomeFeed(): void {
 		);
 		if (!opt) return;
 		const mode = (opt.dataset.sort || "latest") as SortMode;
-		const label = opt.dataset.label || "最新发布";
+		const label = opt.dataset.label || "最新";
 
 		sortMenu.querySelectorAll("button").forEach((b) => {
 			b.classList.toggle("is-active", b === opt);

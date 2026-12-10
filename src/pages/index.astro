@@ -5,7 +5,20 @@ import PostCard from "@/components/layout/PostCard.astro";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
 import { getCategoryList, getSortedPosts } from "@/utils/content-utils";
 
-const allBlogPosts = await getSortedPosts();
+const allBlogPosts = (await getSortedPosts()).sort((a, b) => {
+	if (a.data.pinned && !b.data.pinned) return -1;
+	if (!a.data.pinned && b.data.pinned) return 1;
+	const latestA = Math.max(
+		a.data.published.getTime(),
+		a.data.updated?.getTime() ?? 0,
+	);
+	const latestB = Math.max(
+		b.data.published.getTime(),
+		b.data.updated?.getTime() ?? 0,
+	);
+	if (latestA !== latestB) return latestB - latestA;
+	return b.data.published.getTime() - a.data.published.getTime();
+});
 const categories = await getCategoryList();
 const INITIAL_BATCH = 12;
 ---

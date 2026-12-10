@@ -59,7 +59,7 @@ const { totalCount, categories } = Astro.props;
 			class="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] hover:border-[var(--slate-border)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--slate)] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
 		>
 			<Icon name="material-symbols:sort-rounded" class="text-sm text-[var(--slate)]" />
-			<span id="tea-sort-label">最新发布</span>
+			<span id="tea-sort-label">最新</span>
 			<Icon
 				id="tea-sort-chevron"
 				name="material-symbols:keyboard-arrow-down-rounded"
@@ -77,41 +77,41 @@ const { totalCount, categories } = Astro.props;
 				type="button"
 				role="menuitemradio"
 				data-sort="latest"
-				data-label="最新发布"
+				data-label="最新"
 				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer is-active"
 			>
 				<Icon name="material-symbols:schedule-rounded" class="text-sm" />
-				<span>最新发布</span>
+				<span>最新</span>
 			</button>
 			<button
 				type="button"
 				role="menuitemradio"
 				data-sort="oldest"
-				data-label="最早发布"
+				data-label="最旧"
 				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
 			>
 				<Icon name="material-symbols:history-rounded" class="text-sm" />
-				<span>最早发布</span>
+				<span>最旧</span>
 			</button>
 			<button
 				type="button"
 				role="menuitemradio"
 				data-sort="views"
-				data-label="最多浏览"
+				data-label="最多人看"
 				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
 			>
 				<Icon name="material-symbols:trending-up-rounded" class="text-sm" />
-				<span>最多浏览</span>
+				<span>最多人看</span>
 			</button>
 			<button
 				type="button"
 				role="menuitemradio"
 				data-sort="views-asc"
-				data-label="最少浏览"
+				data-label="最少人看"
 				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
 			>
 				<Icon name="material-symbols:trending-down-rounded" class="text-sm" />
-				<span>最少浏览</span>
+				<span>最少人看</span>
 			</button>
 		</div>
 	</div>
