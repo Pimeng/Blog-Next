@@ -55,11 +55,11 @@ export function initDriftWorld(
 ): { worldW: number; worldH: number; cam: CameraRigState; driftStates: DriftState[] } {
 	const rand = mulberry32(20260721 + friends.length * 131);
 
-	// Dense, lively 2D toroidal cosmos (~13-15 cards visible at 100% zoom) while still roamable in all directions
-	const targetArea = Math.max(w * h * 1.28, friends.length * 76000);
+	// Evenly spaced 2D toroidal cosmos with comfortable breathing room per card
+	const targetArea = Math.max(w * h * 1.42, friends.length * 108000);
 	const aspect = Math.max(1.35, w / Math.max(1, h));
-	const worldW = Math.max(w * 1.16, Math.sqrt(targetArea * aspect));
-	const worldH = Math.max(h * 1.16, targetArea / worldW);
+	const worldW = Math.max(w * 1.24, Math.sqrt(targetArea * aspect));
+	const worldH = Math.max(h * 1.24, targetArea / worldW);
 
 	const cam: CameraRigState = {
 		camX: worldW / 2,
@@ -79,39 +79,71 @@ export function initDriftWorld(
 		camFocusTarget: null,
 	};
 
-	const placed: Array<{ x: number; y: number }> = [];
-	const baseSepX = 200;
-	const baseSepY = 108;
+	const count = friends.length;
+	const cols = Math.max(1, Math.round(Math.sqrt(count * (worldW / Math.max(1, worldH)) * 0.85)));
+	const rows = Math.max(1, Math.ceil(count / cols));
+	const cellW = worldW / cols;
+	const cellH = worldH / rows;
+
+	// Build staggered brick-like toroidal grid slots, then shuffle deterministically
+	const totalSlots = cols * rows;
+	const slotOrder = Array.from({ length: totalSlots }, (_, idx) => idx);
+	for (let i = slotOrder.length - 1; i > 0; i--) {
+		const j = Math.floor(rand() * (i + 1));
+		const tmp = slotOrder[i];
+		slotOrder[i] = slotOrder[j];
+		slotOrder[j] = tmp;
+	}
+
+	const placed: Array<{ x: number; y: number; depth: number }> = [];
+	const depths: number[] = [];
+
+	for (let i = 0; i < count; i++) {
+		const slot = slotOrder[i % totalSlots];
+		const col = slot % cols;
+		const row = Math.floor(slot / cols);
+		const rowStagger = (row % 2) * 0.38 * cellW;
+		const jitterX = (rand() - 0.5) * cellW * 0.46;
+		const jitterY = (rand() - 0.5) * cellH * 0.46;
+		const px = posMod((col + 0.5) * cellW + rowStagger + jitterX, worldW);
+		const py = posMod((row + 0.5) * cellH + jitterY, worldH);
+		const depth = 0.8 + rand() * 0.26;
+		depths.push(depth);
+		placed.push({ x: px, y: py, depth });
+	}
+
+	// Run toroidal elliptical relaxation so no cards start clumped or overlapping
+	for (let iter = 0; iter < 14; iter++) {
+		for (let i = 0; i < count; i++) {
+			const a = placed[i];
+			let pushX = 0;
+			let pushY = 0;
+			for (let j = 0; j < count; j++) {
+				if (i === j) continue;
+				const b = placed[j];
+				const dx = wrapDelta(a.x - b.x, worldW);
+				const dy = wrapDelta(a.y - b.y, worldH);
+				const avgDepth = (a.depth + b.depth) * 0.5;
+				const sepX = 335 * avgDepth;
+				const sepY = 195 * avgDepth;
+				const nx = dx / sepX;
+				const ny = dy / sepY;
+				const d2 = nx * nx + ny * ny;
+				if (d2 > 0.0001 && d2 < 1) {
+					const dist = Math.sqrt(d2);
+					const overlap = (1 - dist) * 0.32;
+					pushX += (nx / dist) * sepX * overlap;
+					pushY += (ny / dist) * sepY * overlap;
+				}
+			}
+			a.x = posMod(a.x + clamp(pushX, -85, 85), worldW);
+			a.y = posMod(a.y + clamp(pushY, -55, 55), worldH);
+		}
+	}
 
 	const driftStates: DriftState[] = friends.map((friend, i) => {
-		let px = rand() * worldW;
-		let py = rand() * worldH;
-
-		for (let attempt = 0; attempt < 64; attempt++) {
-			const relax = attempt > 32 ? 0.8 : 1;
-			const candX = rand() * worldW;
-			const candY = rand() * worldH;
-
-			const relX = wrapDelta(candX - cam.camX, worldW);
-			const relY = wrapDelta(candY - cam.camY, worldH);
-			if (attempt < 12 && relX < -w * 0.2 && relY < -h * 0.3) {
-				continue;
-			}
-
-			const tooClose = placed.some((p) => {
-				const dx = Math.abs(wrapDelta(p.x - candX, worldW));
-				const dy = Math.abs(wrapDelta(p.y - candY, worldH));
-				return dx < baseSepX * relax && dy < baseSepY * relax;
-			});
-
-			px = candX;
-			py = candY;
-			if (!tooClose) break;
-		}
-
-		placed.push({ x: px, y: py });
-
-		const depth = 0.8 + rand() * 0.26;
+		const { x: px, y: py } = placed[i];
+		const depth = depths[i];
 		const baseOpacity = 0.87 + ((depth - 0.8) / 0.26) * 0.13;
 		const heading = rand() * Math.PI * 2;
 		const speed = (10 + rand() * 14) * depth;
@@ -577,21 +609,52 @@ export function stepDriftPhysics(
 		}
 
 		const curSpeed = Math.hypot(d.vx, d.vy);
-		const sepWeight = clamp(1 - curSpeed / 260, 0, 1) * (recall ? 0.42 : 1);
+		const sepWeight = clamp(1 - curSpeed / 260, 0, 1) * (recall ? 0.45 : 1);
 		if (sepWeight > 0.02 && (!cardPaused || curSpeed > 2)) {
+			let repFx = 0;
+			let repFy = 0;
 			for (let j = 0; j < len; j++) {
 				if (i === j) continue;
 				const o = driftStates[j];
 				const dx = wrapDelta(d.x - o.x, worldW);
 				const dy = wrapDelta(d.y - o.y, worldH);
-				const nx = dx / 210;
-				const ny = dy / 112;
+				const avgDepth = (d.depth + o.depth) * 0.5;
+				const sepX = 335 * avgDepth;
+				const sepY = 195 * avgDepth;
+				const nx = dx / sepX;
+				const ny = dy / sepY;
 				const d2 = nx * nx + ny * ny;
 				if (d2 > 0.0001 && d2 < 1) {
 					const dist = Math.sqrt(d2);
-					const push = (1 - dist) * 78 * sepWeight * d.mass;
-					fx += (nx / dist) * push;
-					fy += (ny / dist) * push;
+					const gap = 1 - dist;
+					const overlapBoost =
+						dist < 0.82 ? ((0.82 - dist) / 0.82) ** 2 * 220 : 0;
+					const push = (gap * 115 + overlapBoost) * sepWeight * d.mass;
+					repFx += (nx / dist) * push;
+					repFy += (ny / dist) * push;
+				}
+			}
+
+			const repMag = Math.hypot(repFx, repFy);
+			if (repMag > 0.01) {
+				const maxRep = 320 * d.mass;
+				if (repMag > maxRep) {
+					const scale = maxRep / repMag;
+					repFx *= scale;
+					repFy *= scale;
+				}
+				fx += repFx;
+				fy += repFy;
+
+				// Gently steer heading away from neighbors so cards glide around each other instead of piling up
+				if (!recall && !cardPaused && repMag > 16) {
+					const repAngle = Math.atan2(repFy, repFx);
+					const angleDiff = Math.atan2(
+						Math.sin(repAngle - d.heading),
+						Math.cos(repAngle - d.heading),
+					);
+					const steerWeight = clamp(repMag / (140 * d.mass), 0, 1);
+					d.heading += angleDiff * Math.min(1, physDt * 1.65) * steerWeight;
 				}
 			}
 		}
