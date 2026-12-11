@@ -123,9 +123,9 @@ export const friendsConfig: FriendLink[] = [
   },
   {
     title: "户山兔兔の小窝",
-    imgurl: "https://danieltoyama.fun/img/logo.svg",
+    imgurl: "https://danieluu.top/img/logo.svg",
     desc: "一般路过普通兔子",
-    siteurl: "//danieltoyama.fun",
+    siteurl: "//danieluu.top/",
     tags: ["Blog"],
     weight: 89,
     enabled: true,
