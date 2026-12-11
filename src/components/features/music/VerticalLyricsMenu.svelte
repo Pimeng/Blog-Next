@@ -42,33 +42,33 @@
 	</div>
 
 	<div class="space-y-3">
-		<!-- Side selector -->
+		<!-- Orientation mode selector -->
 		<div class="flex items-center justify-between gap-2">
-			<span class="text-[var(--ink-secondary)]">停靠位置</span>
+			<span class="text-[var(--ink-secondary)]">排版方向</span>
 			<div class="inline-flex rounded-lg bg-[var(--bg-subtle)] p-0.5 border border-[var(--border)]">
 				<button
 					type="button"
-					on:click={() => onUpdatePref("side", "left")}
+					on:click={() => onUpdatePref("orientationMode", "auto")}
 					tabindex={menuOpen ? 0 : -1}
-					class="px-2.5 py-0.5 rounded-md text-[0.7rem] font-medium transition-colors cursor-pointer"
-					class:bg-[var(--surface)]={prefs.side === "left"}
-					class:text-[var(--accent)]={prefs.side === "left"}
-					class:shadow-xs={prefs.side === "left"}
-					class:text-[var(--ink-muted)]={prefs.side !== "left"}
+					class="px-2 py-0.5 rounded-md text-[0.7rem] font-medium transition-colors cursor-pointer {prefs.orientationMode === 'auto' ? 'bg-[var(--surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--ink-muted)]'}"
 				>
-					左侧
+					自动
 				</button>
 				<button
 					type="button"
-					on:click={() => onUpdatePref("side", "right")}
+					on:click={() => onUpdatePref("orientationMode", "vertical")}
 					tabindex={menuOpen ? 0 : -1}
-					class="px-2.5 py-0.5 rounded-md text-[0.7rem] font-medium transition-colors cursor-pointer"
-					class:bg-[var(--surface)]={prefs.side === "right"}
-					class:text-[var(--accent)]={prefs.side === "right"}
-					class:shadow-xs={prefs.side === "right"}
-					class:text-[var(--ink-muted)]={prefs.side !== "right"}
+					class="px-2 py-0.5 rounded-md text-[0.7rem] font-medium transition-colors cursor-pointer {prefs.orientationMode === 'vertical' ? 'bg-[var(--surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--ink-muted)]'}"
 				>
-					右侧
+					纵向
+				</button>
+				<button
+					type="button"
+					on:click={() => onUpdatePref("orientationMode", "horizontal")}
+					tabindex={menuOpen ? 0 : -1}
+					class="px-2 py-0.5 rounded-md text-[0.7rem] font-medium transition-colors cursor-pointer {prefs.orientationMode === 'horizontal' ? 'bg-[var(--surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--ink-muted)]'}"
+				>
+					横向
 				</button>
 			</div>
 		</div>
@@ -94,48 +94,6 @@
 			/>
 		</label>
 
-		<!-- Vertical offset -->
-		<label class="block space-y-1">
-			<div class="flex items-center justify-between text-[var(--ink-secondary)]">
-				<span>上下位置</span>
-				<span class="font-mono text-[0.7rem] text-[var(--ink-muted)]">
-					{prefs.offsetY > 0 ? `+${prefs.offsetY}` : prefs.offsetY}vh
-				</span>
-			</div>
-			<input
-				type="range"
-				min="-30"
-				max="30"
-				step="1"
-				value={prefs.offsetY}
-				on:input={(e) =>
-					onUpdatePref("offsetY", Number.parseInt((e.target as HTMLInputElement).value, 10))}
-				tabindex={menuOpen ? 0 : -1}
-				class="w-full accent-[var(--accent)] cursor-pointer"
-			/>
-		</label>
-
-		<!-- Edge distance -->
-		<label class="block space-y-1">
-			<div class="flex items-center justify-between text-[var(--ink-secondary)]">
-				<span>边缘距离</span>
-				<span class="font-mono text-[0.7rem] text-[var(--ink-muted)]">
-					{prefs.edgeOffset}px
-				</span>
-			</div>
-			<input
-				type="range"
-				min="4"
-				max="64"
-				step="2"
-				value={prefs.edgeOffset}
-				on:input={(e) =>
-					onUpdatePref("edgeOffset", Number.parseInt((e.target as HTMLInputElement).value, 10))}
-				tabindex={menuOpen ? 0 : -1}
-				class="w-full accent-[var(--accent)] cursor-pointer"
-			/>
-		</label>
-
 		<!-- Time sync offset -->
 		<label class="block space-y-1">
 			<div class="flex items-center justify-between text-[var(--ink-secondary)]">
@@ -156,6 +114,10 @@
 				class="w-full accent-[var(--accent)] cursor-pointer"
 			/>
 		</label>
+
+		<p class="text-[0.68rem] text-[var(--ink-faint)]">
+			提示：直接按住歌词拖动即可调整位置
+		</p>
 	</div>
 
 	<div class="mt-3 pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2">

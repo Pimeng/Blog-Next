@@ -36,7 +36,115 @@
 	let menuX = 0;
 	let menuY = 0;
 	let menuEl: HTMLDivElement | undefined;
+	let desktopPanelEl: HTMLElement | undefined;
+	let mobileBarEl: HTMLElement | undefined;
 	let unsubscribe: (() => void) | null = null;
+
+	// Direct drag state (desktop free-drag + mobile vertical-drag)
+	let draggingDesktop = false;
+	let dragStartX = 0;
+	let dragStartY = 0;
+	let dragOrigLeft = 0;
+	let dragOrigCenterY = 0;
+	let dragPanelW = 48;
+	let dragPanelH = 200;
+
+	let draggingMobile = false;
+	let mobileDragStartY = 0;
+	let mobileOrigBottom = 12;
+
+	function onDesktopPointerDown(e: PointerEvent) {
+		if (e.button !== 0 || !desktopPanelEl) return;
+		if ((e.target as HTMLElement | null)?.closest("button")) return;
+		menuOpen = false;
+		const rect = desktopPanelEl.getBoundingClientRect();
+		draggingDesktop = true;
+		dragStartX = e.clientX;
+		dragStartY = e.clientY;
+		dragOrigLeft = rect.left;
+		dragOrigCenterY = rect.top + rect.height / 2;
+		dragPanelW = rect.width;
+		dragPanelH = rect.height;
+		desktopPanelEl.setPointerCapture(e.pointerId);
+	}
+
+	function onDesktopPointerMove(e: PointerEvent) {
+		if (!draggingDesktop || !desktopPanelEl) return;
+		const vw = window.innerWidth || 1280;
+		const vh = window.innerHeight || 720;
+		const pad = 8;
+
+		// Re-measure live in case orientation flipped between vertical & horizontal mid-drag
+		const liveRect = desktopPanelEl.getBoundingClientRect();
+		const curW = liveRect.width || dragPanelW;
+		const curH = liveRect.height || dragPanelH;
+
+		const rawCenterX = dragOrigLeft + dragPanelW / 2 + (e.clientX - dragStartX);
+		const rawCenterY = dragOrigCenterY + (e.clientY - dragStartY);
+
+		const minCenterX = Math.min(vw / 2, pad + curW / 2);
+		const maxCenterX = Math.max(minCenterX, vw - pad - curW / 2);
+		const minCenterY = Math.min(vh / 2, 68 + curH / 2);
+		const maxCenterY = Math.max(minCenterY, vh - 12 - curH / 2);
+
+		const nextCenterX = Math.max(minCenterX, Math.min(maxCenterX, rawCenterX));
+		const nextCenterY = Math.max(minCenterY, Math.min(maxCenterY, rawCenterY));
+		const nextLeft = nextCenterX - curW / 2;
+
+		const side: "left" | "right" = nextCenterX < vw / 2 ? "left" : "right";
+		const edgeOffset = Math.round(
+			side === "left" ? nextLeft : vw - (nextLeft + curW),
+		);
+		const offsetY = Number((((nextCenterY / vh) - 0.5) * 100).toFixed(2));
+
+		prefs = {
+			...prefs,
+			side,
+			edgeOffset: Math.max(4, edgeOffset),
+			offsetY: Math.max(-42, Math.min(42, offsetY)),
+		};
+	}
+
+	function onDesktopPointerUp(e: PointerEvent) {
+		if (!draggingDesktop) return;
+		draggingDesktop = false;
+		try {
+			desktopPanelEl?.releasePointerCapture(e.pointerId);
+		} catch {
+			// ignore
+		}
+		saveLyricsPrefs(prefs);
+	}
+
+	function onMobilePointerDown(e: PointerEvent) {
+		if (e.button !== 0 || !mobileBarEl) return;
+		if ((e.target as HTMLElement | null)?.closest("button")) return;
+		draggingMobile = true;
+		mobileDragStartY = e.clientY;
+		mobileOrigBottom = prefs.mobileBottom;
+		mobileBarEl.setPointerCapture(e.pointerId);
+	}
+
+	function onMobilePointerMove(e: PointerEvent) {
+		if (!draggingMobile) return;
+		const vh = window.innerHeight || 800;
+		const maxBottom = Math.max(120, vh - 140);
+		const nextBottom = Math.round(
+			Math.max(12, Math.min(maxBottom, mobileOrigBottom - (e.clientY - mobileDragStartY))),
+		);
+		prefs = { ...prefs, mobileBottom: nextBottom };
+	}
+
+	function onMobilePointerUp(e: PointerEvent) {
+		if (!draggingMobile) return;
+		draggingMobile = false;
+		try {
+			mobileBarEl?.releasePointerCapture(e.pointerId);
+		} catch {
+			// ignore
+		}
+		saveLyricsPrefs(prefs);
+	}
 
 	function syncFromApi() {
 		const api = getMusicApi();
@@ -162,38 +270,50 @@
 	$: shouldDisplay =
 		mounted && isPlaying && !isOnMusicPage && Boolean(primaryCol);
 
+	$: isHorizontal =
+		prefs.orientationMode === "horizontal" ||
+		(prefs.orientationMode === "auto" && Math.abs(prefs.offsetY) > 26);
+
 	$: panelStyle = [
 		`--vl-scale: ${prefs.scale}`,
 		`top: calc(50% + ${prefs.offsetY}vh)`,
 		prefs.side === "left"
-			? `left: ${prefs.edgeOffset}px`
-			: `right: ${prefs.edgeOffset}px`,
+			? `left: min(${prefs.edgeOffset}px, calc(100vw - ${isHorizontal ? 220 : 68}px))`
+			: `right: min(${prefs.edgeOffset}px, calc(100vw - ${isHorizontal ? 220 : 68}px))`,
 	].join("; ");
 
 	$: tabStyle = `top: calc(50% + ${prefs.offsetY}vh)`;
+	$: mobileBarStyle = `bottom: max(${prefs.mobileBottom}px, env(safe-area-inset-bottom))`;
 </script>
 
-<!-- Expanded Vertical Lyrics Scroll -->
+<!-- Expanded Floating Lyrics (vertical on sides, auto horizontal near top/bottom) -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
-	aria-label="竖排歌词"
+	bind:this={desktopPanelEl}
+	aria-label={isHorizontal ? "横排歌词" : "竖排歌词"}
 	aria-hidden={!shouldDisplay || collapsed}
 	data-visible={shouldDisplay && !collapsed}
 	data-side={prefs.side}
+	data-dragging={draggingDesktop}
+	data-horizontal={isHorizontal}
 	style={panelStyle}
-	title="右键可调节歌词大小、位置与偏移"
+	title="按住拖动调整位置（拖至上下边缘自动切换横排）· 右键更多设置"
 	on:contextmenu={handleContextMenu}
-	class="tea-vlyrics-panel hidden md:flex fixed -translate-y-1/2 z-30 flex-col items-center gap-2.5 py-3 px-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-md shadow-[var(--shadow-sm)] select-none"
+	on:pointerdown={onDesktopPointerDown}
+	on:pointermove={onDesktopPointerMove}
+	on:pointerup={onDesktopPointerUp}
+	on:pointercancel={onDesktopPointerUp}
+	class="tea-vlyrics-panel hidden md:flex fixed -translate-y-1/2 z-30 items-center rounded-2xl border border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-md shadow-[var(--shadow-sm)] select-none touch-none cursor-grab active:cursor-grabbing {isHorizontal ? 'flex-row gap-3 py-2.5 px-3.5 max-w-[min(78vw,560px)]' : 'flex-col gap-2.5 py-3 px-2.5'}"
 >
-	<div class="flex flex-col items-center gap-1.5">
+	<div class="flex items-center shrink-0 {isHorizontal ? 'flex-row gap-2.5' : 'flex-col gap-1.5'}">
 		<EqualizerBars
 			paused={!shouldDisplay || collapsed}
 			containerClass="h-2.5 w-3 gap-[2px]"
 		/>
-		<span class="w-3 h-[1px] bg-[var(--border-strong)] rounded-full"></span>
+		<span class="bg-[var(--border-strong)] rounded-full {isHorizontal ? 'w-[1px] h-4' : 'w-3 h-[1px]'}"></span>
 	</div>
 
-	<div class="tea-vlyrics-body">
+	<div class="tea-vlyrics-body" class:is-horizontal={isHorizontal}>
 		{#if primaryCol}
 			{#key `${showingLyrics ? "l" : "t"}:${primaryCol}`}
 				<p class="tea-vlyrics-line tea-vlyrics-active">
@@ -215,9 +335,9 @@
 		type="button"
 		on:click={() => setCollapsed(true)}
 		tabindex={shouldDisplay && !collapsed ? 0 : -1}
-		aria-label="收起竖排歌词"
-		title="收起竖排歌词"
-		class="mt-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[var(--ink-faint)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors cursor-pointer"
+		aria-label="收起悬浮歌词"
+		title="收起悬浮歌词"
+		class="w-6 h-6 rounded-full flex items-center justify-center text-[var(--ink-faint)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors cursor-pointer shrink-0 {isHorizontal ? '' : 'mt-0.5'}"
 	>
 		<svg
 			class="w-3 h-3 transition-transform"
@@ -259,12 +379,20 @@
 	<span class="tea-vlyrics-tab-label text-[0.7rem] font-medium tracking-widest">词</span>
 </button>
 
-<!-- Mobile Bottom Lyrics Bar (expanded) -->
+<!-- Mobile Bottom Lyrics Bar (vertically draggable) -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
+	bind:this={mobileBarEl}
 	aria-label="底部歌词"
 	aria-hidden={!shouldDisplay || collapsed}
 	data-visible={shouldDisplay && !collapsed}
-	class="tea-mlyrics-bar md:hidden fixed left-3 right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 max-w-lg mx-auto px-3.5 py-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-md shadow-[var(--shadow-sm)] flex items-center gap-2.5 select-none"
+	data-dragging={draggingMobile}
+	style={mobileBarStyle}
+	on:pointerdown={onMobilePointerDown}
+	on:pointermove={onMobilePointerMove}
+	on:pointerup={onMobilePointerUp}
+	on:pointercancel={onMobilePointerUp}
+	class="tea-mlyrics-bar md:hidden fixed left-3 right-3 z-30 max-w-lg mx-auto px-3.5 py-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-md shadow-[var(--shadow-sm)] flex items-center gap-2.5 select-none touch-none cursor-grab active:cursor-grabbing"
 >
 	<EqualizerBars
 		paused={!shouldDisplay || collapsed}
@@ -366,6 +494,12 @@
 		pointer-events: auto;
 	}
 
+	.tea-vlyrics-panel[data-dragging="true"],
+	.tea-mlyrics-bar[data-dragging="true"] {
+		transition: none !important;
+		border-color: var(--accent-border);
+	}
+
 	.tea-vlyrics-panel:hover {
 		border-color: var(--accent-border);
 	}
@@ -381,12 +515,28 @@
 		padding: 0.15rem 0;
 	}
 
+	.tea-vlyrics-body.is-horizontal {
+		writing-mode: horizontal-tb;
+		text-orientation: initial;
+		max-height: none;
+		max-width: min(64vw, 460px);
+		min-width: 0;
+		gap: calc(0.15rem * var(--vl-scale, 1));
+		padding: 0;
+	}
+
 	.tea-vlyrics-line {
 		margin: 0;
 		max-height: 58vh;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.tea-vlyrics-body.is-horizontal .tea-vlyrics-line {
+		max-height: none;
+		max-width: 100%;
+		letter-spacing: 0.02em;
 	}
 
 	.tea-vlyrics-active {
