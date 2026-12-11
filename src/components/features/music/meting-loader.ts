@@ -2,6 +2,7 @@ import { parseLRC } from "./lrc-parser";
 import type { LyricLine, MusicManagerConfig, Track } from "./music-types";
 
 interface MetingRawItem {
+	id?: string | number;
 	title?: string;
 	name?: string;
 	author?: string;
@@ -10,6 +11,22 @@ interface MetingRawItem {
 	pic?: string;
 	cover?: string;
 	lrc?: string;
+}
+
+function extractNcmId(
+	item: MetingRawItem,
+	server?: string,
+): string | undefined {
+	if (server && server.toLowerCase() !== "netease") return undefined;
+	if (item.id !== undefined && /^\d+$/.test(String(item.id).trim())) {
+		return String(item.id).trim();
+	}
+	for (const candidate of [item.lrc, item.url]) {
+		if (!candidate) continue;
+		const match = candidate.match(/[?&]id=(\d+)/);
+		if (match?.[1]) return match[1];
+	}
+	return undefined;
 }
 
 export async function fetchMetingPlaylist(
@@ -38,6 +55,7 @@ export async function fetchMetingPlaylist(
 					url: item.url,
 					pic: item.pic || item.cover || "",
 					lrc: item.lrc,
+					ncmId: extractNcmId(item, meting.server),
 				}));
 			}
 		} catch (e) {

@@ -16,6 +16,7 @@ export interface MusicEventHandlers {
 	onTime?: (detail: MusicTimeDetail) => void;
 	onLyrics?: (detail: MusicLyricsDetail) => void;
 	onLrcIndex?: (index: number) => void;
+	onMode?: (playMode: number) => void;
 	onVolume?: (detail: { volume?: number; isMuted?: boolean }) => void;
 	onError?: (message: string) => void;
 }
@@ -41,6 +42,10 @@ export function subscribeMusicEvents(handlers: MusicEventHandlers): () => void {
 		const idx = (e as CustomEvent<{ index?: number }>).detail?.index ?? -1;
 		handlers.onLrcIndex?.(idx);
 	};
+	const onMode = (e: Event) => {
+		const mode = (e as CustomEvent<{ playMode?: number }>).detail?.playMode;
+		if (typeof mode === "number") handlers.onMode?.(mode);
+	};
 	const onVolume = (e: Event) => {
 		const d = (e as CustomEvent<{ volume?: number; isMuted?: boolean }>).detail;
 		if (d) handlers.onVolume?.(d);
@@ -57,6 +62,7 @@ export function subscribeMusicEvents(handlers: MusicEventHandlers): () => void {
 	window.addEventListener("fm:time", onTime);
 	window.addEventListener("fm:lyrics", onLyrics);
 	window.addEventListener("fm:lrc-index", onLrcIndex);
+	window.addEventListener("fm:mode", onMode);
 	window.addEventListener("fm:volume", onVolume);
 	window.addEventListener("fm:error", onError);
 
@@ -67,6 +73,7 @@ export function subscribeMusicEvents(handlers: MusicEventHandlers): () => void {
 		window.removeEventListener("fm:time", onTime);
 		window.removeEventListener("fm:lyrics", onLyrics);
 		window.removeEventListener("fm:lrc-index", onLrcIndex);
+		window.removeEventListener("fm:mode", onMode);
 		window.removeEventListener("fm:volume", onVolume);
 		window.removeEventListener("fm:error", onError);
 	};

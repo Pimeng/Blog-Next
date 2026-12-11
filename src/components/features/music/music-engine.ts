@@ -4,11 +4,7 @@ import {
 	fetchRemoteLyrics,
 	isRemoteLrcSource,
 } from "./meting-loader";
-import type {
-	LyricLine,
-	MusicManagerConfig,
-	Track,
-} from "./music-types";
+import type { LyricLine, MusicManagerConfig, Track } from "./music-types";
 
 function emit(name: string, detail?: Record<string, unknown>): void {
 	window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
@@ -27,11 +23,11 @@ export function initMusicManager(): void {
 		return;
 	}
 
-	const audio = document.createElement("audio");
+	// Keep the Audio instance detached in memory so Astro ClientRouter body swaps
+	// never disconnect it from the DOM and trigger an involuntary browser pause.
+	const audio = new Audio();
 	audio.crossOrigin = "anonymous";
 	audio.preload = "none";
-	audio.style.display = "none";
-	document.body.appendChild(audio);
 
 	const savedVol = localStorage.getItem("music-player-volume");
 	const state = {
@@ -262,6 +258,7 @@ export function initMusicManager(): void {
 
 	window.__fireflyMusic = {
 		init,
+		getPreciseTime: () => audio.currentTime || 0,
 		getState() {
 			const track = state.playlist[state.currentIndex] || null;
 			return {

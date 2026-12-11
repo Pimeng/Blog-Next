@@ -1,0 +1,16 @@
+---
+import Navbar from "@/components/layout/Navbar.astro";
+import MusicPage from "@/components/pages/MusicPage.svelte";
+import Layout from "@/layouts/Layout.astro";
+---
+
+<Layout
+	title="音乐"
+	description="皮梦の茶馆沉浸式音乐播放器与 AMLL 高质逐字歌词展示"
+>
+	<Navbar />
+
+	<main transition:name="tea-music-pane" class="flex-1 w-full flex flex-col">
+		<MusicPage client:load />
+	</main>
+</Layout>

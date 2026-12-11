@@ -198,21 +198,31 @@
 		aria-hidden={!open}
 		class="tea-music-popover absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-md)] p-4 z-50"
 	>
-		<div class="flex items-center justify-between mb-3">
+		<div class="flex items-center justify-between gap-2 mb-3">
 			<span class="text-xs font-bold text-[var(--ink)] flex items-center gap-1.5">
 				<span>音乐播放</span>
 				{#if isPlaying}
 					<span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse"></span>
 				{/if}
 			</span>
-			<button
-				type="button"
-				on:click={() => (showList = !showList)}
-				tabindex={open ? 0 : -1}
-				class="text-xs text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer"
-			>
-				{showList ? "返回播放" : `歌单 (${playlist.length})`}
-			</button>
+			<div class="flex items-center gap-2.5">
+				<a
+					href="/music/"
+					on:click={() => (open = false)}
+					tabindex={open ? 0 : -1}
+					class="text-xs text-[var(--accent)] hover:underline transition-colors"
+				>
+					音乐厅 ↗
+				</a>
+				<button
+					type="button"
+					on:click={() => (showList = !showList)}
+					tabindex={open ? 0 : -1}
+					class="text-xs text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+				>
+					{showList ? "返回播放" : `歌单 (${playlist.length})`}
+				</button>
+			</div>
 		</div>
 
 		{#if errorMsg && playlist.length === 0}

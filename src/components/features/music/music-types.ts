@@ -4,6 +4,7 @@ export interface Track {
 	url: string;
 	pic?: string;
 	lrc?: string;
+	ncmId?: string;
 }
 
 export interface LyricLine {
@@ -51,6 +52,7 @@ export interface MusicState {
 export interface FireflyMusicAPI {
 	init: () => Promise<void>;
 	getState: () => MusicState;
+	getPreciseTime: () => number;
 	togglePlay: () => void;
 	playNext: () => void;
 	playPrev: () => void;

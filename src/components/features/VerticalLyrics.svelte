@@ -22,6 +22,14 @@
 	let currentTime = 0;
 	let collapsed = false;
 	let mounted = false;
+	let isOnMusicPage = false;
+
+	function syncRouteState() {
+		if (typeof window === "undefined") return;
+		isOnMusicPage =
+			window.location.pathname === "/music" ||
+			window.location.pathname.startsWith("/music/");
+	}
 
 	let prefs: LyricsPrefs = { ...DEFAULT_PREFS };
 	let menuOpen = false;
@@ -93,6 +101,7 @@
 			collapsed = false;
 		}
 		prefs = loadLyricsPrefs();
+		syncRouteState();
 		syncFromApi();
 		mounted = true;
 
@@ -117,6 +126,7 @@
 			},
 		});
 		document.addEventListener("mousedown", handleDocPointerDown);
+		document.addEventListener("astro:page-load", syncRouteState);
 		window.addEventListener("keydown", handleKeydown);
 	});
 
@@ -124,6 +134,7 @@
 		if (typeof window === "undefined") return;
 		unsubscribe?.();
 		document.removeEventListener("mousedown", handleDocPointerDown);
+		document.removeEventListener("astro:page-load", syncRouteState);
 		window.removeEventListener("keydown", handleKeydown);
 	});
 
@@ -148,7 +159,8 @@
 		? translatedLyric
 		: (currentTrack?.artist?.trim() || "");
 
-	$: shouldDisplay = mounted && isPlaying && Boolean(primaryCol);
+	$: shouldDisplay =
+		mounted && isPlaying && !isOnMusicPage && Boolean(primaryCol);
 
 	$: panelStyle = [
 		`--vl-scale: ${prefs.scale}`,

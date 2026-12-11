@@ -25,18 +25,35 @@ const rawLinks: NavBarLink[] = navBarConfig.links.map(
 const hasScheduleLink = rawLinks.some(
 	(link) => link.url === "/schedule/" || link.url === "/schedule",
 );
+const hasMusicLink = rawLinks.some(
+	(link) => link.url === "/music/" || link.url === "/music",
+);
 
-const links: NavBarLink[] = hasScheduleLink
-	? rawLinks
-	: [
-			...rawLinks.slice(0, 2),
-			{
-				name: "课表",
-				url: "/schedule/",
-				icon: "material-symbols:calendar-month-outline",
-			},
-			...rawLinks.slice(2),
-		];
+const extraLinks: NavBarLink[] = [
+	...(!hasScheduleLink
+		? [
+				{
+					name: "课表",
+					url: "/schedule/",
+					icon: "material-symbols:calendar-month-outline",
+				},
+			]
+		: []),
+	...(!hasMusicLink
+		? [
+				{
+					name: "音乐",
+					url: "/music/",
+					icon: "material-symbols:music-note-rounded",
+				},
+			]
+		: []),
+];
+
+const links: NavBarLink[] =
+	extraLinks.length > 0
+		? [...rawLinks.slice(0, 2), ...extraLinks, ...rawLinks.slice(2)]
+		: rawLinks;
 
 const avatarSrc =
 	siteConfig.navbar.logo?.value ||
