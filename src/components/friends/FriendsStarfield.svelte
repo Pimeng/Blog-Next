@@ -136,6 +136,7 @@
 	let closeStartGlare = 1;
 
 	let applyBtnEl: HTMLButtonElement | null = null;
+	let viewToggleBtnEl: HTMLButtonElement | null = null;
 	let applyModalRef: ApplyFriendModal | undefined;
 	let applyPhase: ApplyPhase = "idle";
 	let warpPortal: WarpPortalState | null = null;
@@ -418,7 +419,25 @@
 		syncFxCanvasSize();
 		cancelGatherAnims();
 		hoveredIndex = null;
-		tntVisual = tntFx.startPriming(fxW, fxH, isMobile);
+
+		const navEl = document.querySelector<HTMLElement>(
+			'header[class*="sticky"], body > header',
+		);
+		const navBottom = navEl
+			? Math.max(0, Math.round(navEl.getBoundingClientRect().bottom))
+			: 60;
+		const btnRect = viewToggleBtnEl?.getBoundingClientRect();
+		const originVx = btnRect
+			? clamp(btnRect.right + 18, 56, fxW - 56)
+			: fxW * 0.78;
+		// Start tucked just underneath the top Tab bar so the TNT emerges smoothly out from behind it
+		const originVy = navBottom - 34;
+
+		tntVisual = tntFx.startPriming(fxW, fxH, isMobile, {
+			startX: originVx - fxW / 2,
+			startY: originVy - fxH / 2,
+			clipTop: navBottom,
+		});
 		resumeLoop();
 	}
 
@@ -834,6 +853,7 @@
 		camZoom={cam.camZoom}
 		{zoomPercent}
 		bind:applyBtnEl
+		bind:viewToggleBtnEl
 		onSelectTag={selectTag}
 		onTogglePause={() => (paused = !paused)}
 		onToggleViewMode={toggleViewMode}

@@ -169,6 +169,15 @@ export interface ThicknessSlice {
 	readonly tone: "edge" | "mid" | "glow" | "core";
 }
 
+export interface TntLaunchOrigin {
+	/** Offset X from viewport center (px) */
+	startX: number;
+	/** Offset Y from viewport center (px) */
+	startY: number;
+	/** Top clip inset (px) matching the bottom edge of the sticky top navbar */
+	clipTop: number;
+}
+
 export interface TntVisualState {
 	phase: TntPhase;
 	flashWhite: boolean;
@@ -182,6 +191,7 @@ export interface TntVisualState {
 	jitterY: number;
 	shadowOpacity: number;
 	shadowScale: number;
+	clipTop: number;
 	blastFlashAlpha: number;
 	fxHasContent: boolean;
 }

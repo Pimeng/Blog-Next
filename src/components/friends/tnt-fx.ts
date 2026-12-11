@@ -10,6 +10,7 @@ import {
 import type {
 	BlastCardOrigin,
 	McExplosionSprite,
+	TntLaunchOrigin,
 	TntVisualState,
 } from "./types";
 import { TNT_PRIME_DURATION } from "./types";
@@ -36,7 +37,12 @@ export interface TntFxController {
 	scheduleSpritePrebuild: (isMobile: boolean) => void;
 	cancelSpritePrebuild: () => void;
 	preloadMcTntAudio: () => void;
-	startPriming: (fxW: number, fxH: number, isMobile: boolean) => TntVisualState;
+	startPriming: (
+		fxW: number,
+		fxH: number,
+		isMobile: boolean,
+		launchOrigin?: TntLaunchOrigin,
+	) => TntVisualState;
 	triggerExplosion: (
 		fxW: number,
 		fxH: number,
@@ -69,6 +75,7 @@ export function createTntFxController(): TntFxController {
 		jitterY: 0,
 		shadowOpacity: 0,
 		shadowScale: 1,
+		clipTop: 0,
 		blastFlashAlpha: 0,
 		fxHasContent: false,
 	};
@@ -80,6 +87,9 @@ export function createTntFxController(): TntFxController {
 	let fuseTickAccum = 0;
 	let blastShakeElapsed = 0;
 	let blastShakeActive = false;
+	let launchStartX = 280;
+	let launchStartY = -360;
+	let launchClipTop = 60;
 
 	// Vanilla `HugeExplosionSeedParticle` 8-tick emitter state
 	let emitterActive = false;
@@ -130,24 +140,26 @@ export function createTntFxController(): TntFxController {
 		});
 	}
 
-	/** Subtle dark smoke burst when TNT pops into view on ignition. */
+	/** Subtle smoke puff just under the top Tab bar as the TNT is tossed out. */
 	function spawnIgnitionPuff(fxH: number, isMobile: boolean): void {
 		sprites.ensureGenericSprites();
-		const count = isMobile ? 6 : 10;
-		const baseY = fxH * 0.46;
+		const count = isMobile ? 5 : 8;
+		const puffX = launchStartX;
+		const puffY = launchClipTop - fxH / 2 + 10;
+		const throwAng = Math.atan2(-puffY, -puffX);
 		for (let i = 0; i < count; i++) {
-			const ang = -Math.PI * (0.18 + Math.random() * 0.64);
-			const spd = 70 + Math.random() * 170;
+			const ang = throwAng + (Math.random() - 0.5) * 0.9;
+			const spd = 45 + Math.random() * 125;
 			const isSmoke = i % 2 === 0;
 			mcParticles.push({
 				kind: isSmoke ? "smoke" : "poof",
-				x: (Math.random() - 0.5) * 44,
-				y: baseY + (Math.random() - 0.5) * 18,
-				z: (Math.random() - 0.5) * 40,
+				x: puffX + (Math.random() - 0.5) * 28,
+				y: puffY + (Math.random() - 0.5) * 10,
+				z: (Math.random() - 0.5) * 30,
 				vx: Math.cos(ang) * spd,
 				vy: Math.sin(ang) * spd,
-				vz: (Math.random() - 0.5) * 35,
-				size: 18 + Math.random() * 18,
+				vz: (Math.random() - 0.5) * 24,
+				size: 14 + Math.random() * 14,
 				variant: 0,
 				tintIdx: Math.floor(
 					Math.random() *
@@ -157,9 +169,9 @@ export function createTntFxController(): TntFxController {
 				flipY: Math.random() < 0.5,
 				rot90: randomRot90(),
 				life: 0,
-				maxLife: 0.34 + Math.random() * 0.22,
+				maxLife: 0.3 + Math.random() * 0.2,
 				tickFriction: isSmoke ? 0.94 : 0.9,
-				gravityY: -36,
+				gravityY: -28,
 			});
 		}
 	}
@@ -672,9 +684,10 @@ export function createTntFxController(): TntFxController {
 	}
 
 	function startPriming(
-		_fxW: number,
+		fxW: number,
 		fxH: number,
 		isMobile: boolean,
+		launchOrigin?: TntLaunchOrigin,
 	): TntVisualState {
 		sprites.ensureGenericSprites();
 		sprites.schedulePrebuild(isMobile);
@@ -682,20 +695,25 @@ export function createTntFxController(): TntFxController {
 		emitterTick = 0;
 		emitterTickAccum = 0;
 
+		launchClipTop = launchOrigin?.clipTop ?? 60;
+		launchStartX = launchOrigin?.startX ?? fxW * 0.28;
+		launchStartY = launchOrigin?.startY ?? launchClipTop - 34 - fxH / 2;
+
 		visual.phase = "priming";
 		tntElapsed = 0;
 		fuseTickAccum = 0;
 		visual.flashWhite = true;
-		visual.scale = 1.45;
-		visual.posX = 0;
-		visual.posY = fxH * 0.5 + 72;
-		visual.rotX = -34;
-		visual.rotY = 24;
-		visual.rotZ = -6;
+		visual.scale = 0.54;
+		visual.posX = launchStartX;
+		visual.posY = launchStartY;
+		visual.rotX = -16;
+		visual.rotY = -48;
+		visual.rotZ = 22;
 		visual.jitterX = 0;
 		visual.jitterY = 0;
 		visual.shadowOpacity = 0;
-		visual.shadowScale = 0.5;
+		visual.shadowScale = 0.36;
+		visual.clipTop = launchClipTop;
 		visual.blastFlashAlpha = 0;
 
 		spawnIgnitionPuff(fxH, isMobile);
@@ -747,38 +765,54 @@ export function createTntFxController(): TntFxController {
 			tntElapsed += dt;
 			const t = tntElapsed;
 			const remaining = Math.max(0, TNT_PRIME_DURATION - t);
-			const startY = fxH * 0.5 + 72;
-			const launchDur = 0.4;
+			const throwDur = 0.38;
+			const bounceDur = 0.09;
+			const landDur = throwDur + bounceDur;
 
 			// Crisp vanilla TntRenderer white blink cadence + guaranteed pure-white flash right before boom
 			visual.flashWhite = remaining < 0.085 || Math.floor(t / 0.125) % 2 === 0;
+			visual.clipTop = launchClipTop;
 
-			if (t < launchDur) {
-				const u = t / launchDur;
-				const easeOut = 1 - (1 - u) ** 2.8;
-				// Crisp Minecraft ignition hop arc settling into center
-				const arcLift = Math.sin(u * Math.PI) * 52 * (1 - u * 0.4);
-				visual.posX = 0;
-				visual.posY = startY * (1 - easeOut) - arcLift;
-				visual.scale = 1.45 - 0.45 * easeOut;
-				visual.rotX = -34 + 10 * easeOut;
-				visual.rotY = 24 + 14 * easeOut;
-				visual.rotZ = -6 * (1 - easeOut);
+			if (t < throwDur) {
+				const p = t / throwDur;
+				const easeScale = 1 - (1 - p) ** 2.2;
+				// True parabolic projectile toss from upper-right behind top Tab bar into center:
+				// constant horizontal glide + downward gravitational acceleration
+				visual.posX = launchStartX * (1 - p);
+				const fallProgress = 0.26 * p + 0.74 * p * p;
+				visual.posY = launchStartY * (1 - fallProgress);
+				visual.scale = 0.54 + 0.46 * easeScale;
+				visual.rotX = -16 - 8 * easeScale;
+				visual.rotY = -48 + 86 * easeScale;
+				visual.rotZ = 22 * (1 - p) * (1 - p);
 				visual.jitterX = 0;
 				visual.jitterY = 0;
-				visual.shadowOpacity = clamp((u - 0.3) / 0.7, 0, 1) * 0.54;
-				visual.shadowScale = 0.5 + easeOut * 0.5;
+				visual.shadowOpacity = clamp((p - 0.35) / 0.65, 0, 1) * 0.52;
+				visual.shadowScale = 0.36 + 0.64 * easeScale;
+			} else if (t < landDur) {
+				// Tiny crisp Minecraft voxel landing hop-settle
+				const b = (t - throwDur) / bounceDur;
+				visual.posX = 0;
+				visual.posY = -Math.sin(b * Math.PI) * 14;
+				visual.scale = 1;
+				visual.rotX = -24;
+				visual.rotY = 38 + b * 2;
+				visual.rotZ = 0;
+				visual.jitterX = 0;
+				visual.jitterY = 0;
+				visual.shadowOpacity = 0.56 - Math.sin(b * Math.PI) * 0.12;
+				visual.shadowScale = 1 - Math.sin(b * Math.PI) * 0.08;
 			} else {
-				const fuseT = t - launchDur;
-				const fuseDur = TNT_PRIME_DURATION - launchDur;
+				const fuseT = t - landDur;
+				const fuseDur = TNT_PRIME_DURATION - landDur;
 				const fuseProg = clamp(fuseT / fuseDur, 0, 1);
 				visual.posX = 0;
 				visual.posY = 0;
 				visual.rotX = -24;
-				visual.rotY = 38 + fuseT * 12;
+				visual.rotY = 40 + fuseT * 12;
 				visual.rotZ = 0;
 				// Exact vanilla TntRenderer swell curve: `1.0 + clamp(h)^4 * 0.30`
-				const h = clamp((fuseProg - 0.1) / 0.9, 0, 1);
+				const h = clamp((fuseProg - 0.08) / 0.92, 0, 1);
 				const h2 = h * h;
 				visual.scale = 1 + h2 * h2 * 0.3;
 				visual.jitterX = 0;
@@ -787,11 +821,13 @@ export function createTntFxController(): TntFxController {
 				visual.shadowScale = visual.scale;
 			}
 
-			// Exact vanilla 20 TPS fuse smoke: 1 dark SMOKE particle every 50ms from top fuse cavity
+			// Exact vanilla 20 TPS fuse smoke once TNT has emerged below the top Tab bar
 			fuseTickAccum += dt;
 			while (fuseTickAccum >= MC_TICK_SEC) {
 				fuseTickAccum -= MC_TICK_SEC;
-				spawnFuseSmoke();
+				if (visual.posY + fxH / 2 > launchClipTop + 14) {
+					spawnFuseSmoke();
+				}
 			}
 
 			if (tntElapsed >= TNT_PRIME_DURATION) {

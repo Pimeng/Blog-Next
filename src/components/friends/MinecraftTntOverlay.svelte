@@ -7,11 +7,14 @@
 
 <!-- Minecraft 3D Pixel TNT Priming Block (Fixed Viewport Overlay -> Always Centered on Mobile!) -->
 {#if tnt.phase === "priming"}
-	<div class="mc-tnt-stage pointer-events-none fixed inset-0 z-[85] flex items-center justify-center">
+	<div
+		class="mc-tnt-stage pointer-events-none fixed inset-0 z-[85] flex items-center justify-center"
+		style={tnt.clipTop > 0 ? `clip-path: inset(${tnt.clipTop}px 0 0 0);` : ""}
+	>
 		<div
 			aria-hidden="true"
 			class="mc-tnt-shadow"
-			style="opacity: {tnt.shadowOpacity.toFixed(3)}; transform: translate3d(0, 74px, 0) scale({tnt.shadowScale.toFixed(3)});"
+			style="opacity: {tnt.shadowOpacity.toFixed(3)}; transform: translate3d({(tnt.posX * 0.65).toFixed(1)}px, 74px, 0) scale({tnt.shadowScale.toFixed(3)});"
 		></div>
 		<div
 			class="mc-tnt-cube"

@@ -15,6 +15,7 @@
 	export let camZoom = 1;
 	export let zoomPercent = 100;
 	export let applyBtnEl: HTMLButtonElement | null = null;
+	export let viewToggleBtnEl: HTMLButtonElement | null = null;
 
 	export let onSelectTag: (tag: string) => void;
 	export let onTogglePause: () => void;
@@ -85,6 +86,7 @@
 
 		<button
 			type="button"
+			bind:this={viewToggleBtnEl}
 			on:click={onToggleViewMode}
 			disabled={tntPhase === "priming" || isGathering}
 			class="star-hud-btn"
