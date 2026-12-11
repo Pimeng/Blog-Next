@@ -75,12 +75,12 @@
 		? getWeekCourses(scheduleData, currentWeek, currentDay, currentTimeMinutes)
 		: [];
 	$: weekActiveDays = weekDays.filter((d) => d.courses.length > 0);
-	$: weekEmptyDays = weekDays.filter((d) => d.courses.length === 0);
+	$: weekEmptyDays = weekDays.filter((d) => d.courses.length === 0 && d.day <= 5);
 	$: fullDays = scheduleData
 		? getFullScheduleByDay(scheduleData, currentDay)
 		: [];
 	$: fullActiveDays = fullDays.filter((d) => d.entries.length > 0);
-	$: fullEmptyDays = fullDays.filter((d) => d.entries.length === 0);
+	$: fullEmptyDays = fullDays.filter((d) => d.entries.length === 0 && d.day <= 5);
 </script>
 
 <div class="space-y-5 tea-reveal">
