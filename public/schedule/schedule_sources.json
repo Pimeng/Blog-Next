@@ -1,7 +1,7 @@
 [
   {
     "color": "#ffff1744",
-    "courseName": "企业项目开发实训（校企）",
+    "courseName": "企业项目开发实训",
     "credit": 0,
     "id": 0,
     "note": "",
@@ -17,7 +17,7 @@
   },
   {
     "color": "#ff2979ff",
-    "courseName": "数据标注工程（校企）",
+    "courseName": "数据标注工程",
     "credit": 0,
     "id": 2,
     "note": "",
@@ -25,7 +25,7 @@
   },
   {
     "color": "#ff02c1b2",
-    "courseName": "人工智能应用实战（校企）",
+    "courseName": "人工智能应用实战",
     "credit": 0,
     "id": 3,
     "note": "",
@@ -33,7 +33,7 @@
   },
   {
     "color": "#ffa375ff",
-    "courseName": "网络爬虫（校企）",
+    "courseName": "网络爬虫",
     "credit": 0,
     "id": 4,
     "note": "",
@@ -41,7 +41,7 @@
   },
   {
     "color": "#ffff9100",
-    "courseName": "智能体应用开发（校企）",
+    "courseName": "智能体应用开发",
     "credit": 0,
     "id": 5,
     "note": "",
@@ -65,7 +65,7 @@
   },
   {
     "color": "#ff005caf",
-    "courseName": "Web前端技术（校企）",
+    "courseName": "Web前端技术",
     "credit": 0,
     "id": 8,
     "note": "",
@@ -73,7 +73,7 @@
   },
   {
     "color": "#ffff1744",
-    "courseName": "接口自动化测试（校企）",
+    "courseName": "接口自动化测试",
     "credit": 0,
     "id": 9,
     "note": "",
