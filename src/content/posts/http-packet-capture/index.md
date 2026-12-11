@@ -5,7 +5,6 @@ category: 教程
 tags: [抓包, 网络]
 description: 本篇介绍了抓包的入门介绍（
 draft: false
-image: "api"
 ---
 
 >  [!WARNING]

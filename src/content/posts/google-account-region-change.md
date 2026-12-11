@@ -3,9 +3,8 @@ title: 谷歌账号改区指南
 published: 2026-12-10
 tags: [Google, 谷歌账号, 改区, Gemini, Google Play, 反重力]
 category: '教程'
-description: 解决谷歌服务提示地区不支持，或更换 Google Play 地区与结算币种
+description: 解决谷歌提示地区不支持/更换 Google Play 地区与结算币种
 draft: false
-image: "api"
 ---
 
 谷歌把「账号地区」分成了两套独立设置，按你遇到的情况选对应一项操作即可：

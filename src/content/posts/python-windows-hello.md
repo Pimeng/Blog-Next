@@ -5,7 +5,6 @@ tags: [脚本, Python, Windows Hello, 鉴权]
 category: '编程'
 description: 本篇记录如何使用 Python 调起 Windows 凭据对话框，并结合 Windows Hello / PIN / 密码完成本机身份确认
 draft: false
-image: cover.svg
 ---
 
 > [!CAUTION] 前排提醒

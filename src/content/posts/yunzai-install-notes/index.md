@@ -5,7 +5,6 @@ category: 记录
 tags: [推文]
 description: 踩坑记录
 draft: false
-image: "api"
 ---
 
 ## 0x01

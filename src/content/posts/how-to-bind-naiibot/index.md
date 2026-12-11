@@ -6,7 +6,6 @@ category: 教程
 tags: [教程,舞萌,maimaidx,bot]
 description: 本篇文章编写了如何使用水鱼Token去绑定奈伊Bot
 draft: false
-image: cover.svg
 ---
 
 ## 0x00 事先准备

@@ -5,15 +5,10 @@ category: 教程
 tags: [vivo, 健康数据, API, 抓包, 逆向]
 description: 本篇介绍了如何逆向vivo健康获取所有个人健康数据
 draft: false
-image: cover.svg
 ---
 
 > [!CAUTION] 警告
 > 禁止大范围分享这篇文章！！！
->
-> 如果造成vivo修改接口或者封号等后果自负！！！
->
-> 求你了哥我好不容易弄到的接口了，别给我搞坏了！！
 
 ## 引言
 

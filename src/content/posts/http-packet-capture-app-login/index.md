@@ -6,7 +6,6 @@ category: 教程
 tags: [抓包, 网络, 实战]
 description: 本篇介绍了比较详细的抓包实战记录
 draft: false
-image: cover.svg
 ---
 
 好像写着写着变成了环境搭建教程了…

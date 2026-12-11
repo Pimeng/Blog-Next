@@ -5,7 +5,6 @@ tags: [联机,raft]
 category: '游戏'
 description: 本篇记录了一次木筏求生的一次联机记录
 draft: false
-image: "api"
 ---
 
 ## 游戏资源
