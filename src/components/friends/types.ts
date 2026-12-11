@@ -45,21 +45,35 @@ export interface DriftState {
 	accentSoft: string;
 }
 
-export interface McExplosionSprite {
-	kind: "explosion" | "poof" | "smoke";
+export interface BlastCardOrigin {
 	x: number;
 	y: number;
+}
+
+export interface McExplosionSprite {
+	kind: "explosion" | "poof" | "smoke";
+	/** 3D offset relative to explosion epicenter (px) */
+	x: number;
+	y: number;
+	z: number;
 	vx: number;
 	vy: number;
+	vz: number;
+	/** Base pixel quad size at z = 0 */
 	size: number;
 	variant: number;
+	/** Index into EXPLOSION_TINT_LEVELS / POOF_TINT_LEVELS / SMOKE_TINT_LEVELS */
+	tintIdx: number;
 	flipX: boolean;
 	flipY: boolean;
-	delay: number;
+	/** Discrete 90° quarter-turns (0..3) for crisp pixel variety without blur */
+	rot90: 0 | 1 | 2 | 3;
 	life: number;
 	maxLife: number;
-	drag: number;
-	gravity: number;
+	/** Vanilla Minecraft per-tick (20 TPS) velocity friction multiplier (e.g. 0.90 or 0.96) */
+	tickFriction: number;
+	/** Vertical acceleration in px/s² (negative = buoyant upward rise) */
+	gravityY: number;
 }
 
 export interface StarDot {

@@ -1,6 +1,11 @@
 import { getCardScreenPos } from "./cosmos-physics";
 import { clamp, posMod } from "./helpers";
-import type { CameraRigState, DriftState, StarFriend } from "./types";
+import type {
+	BlastCardOrigin,
+	CameraRigState,
+	DriftState,
+	StarFriend,
+} from "./types";
 import { DRIFT_BASE_SCALE, DRIFT_CARD_W } from "./types";
 
 export interface GridGatherSnap {
@@ -149,25 +154,46 @@ export function applyTntDetonationScatter(params: {
 	cam: CameraRigState;
 	worldW: number;
 	worldH: number;
+	stageW: number;
+	stageH: number;
 	fxW: number;
 	fxH: number;
-}): void {
-	const { stageEl, driftStates, cam, worldW, worldH, fxW, fxH } = params;
+}): BlastCardOrigin[] {
+	const {
+		stageEl,
+		driftStates,
+		cam,
+		worldW,
+		worldH,
+		stageW,
+		stageH,
+		fxW,
+		fxH,
+	} = params;
 	const gridRects = new Map<number, { cx: number; cy: number; w: number }>();
+	const cardOrigins: BlastCardOrigin[] = [];
+
+	const scrollYBefore = typeof window !== "undefined" ? window.scrollY : 0;
+	const stageRect = stageEl?.getBoundingClientRect();
+	const stageLeft = stageRect ? stageRect.left : 0;
+	const stageTopAfterScroll = stageRect ? stageRect.top + scrollYBefore : 0;
 
 	if (stageEl) {
 		stageEl.querySelectorAll<HTMLElement>("[data-grid-card]").forEach((el) => {
 			const r = el.getBoundingClientRect();
 			if (r.bottom < -160 || r.top > fxH + 160) return;
+			const cx = r.left + r.width / 2;
+			const cy = r.top + r.height / 2;
 			gridRects.set(Number(el.dataset.gridCard), {
-				cx: r.left + r.width / 2,
-				cy: r.top + r.height / 2,
+				cx,
+				cy,
 				w: r.width,
 			});
+			cardOrigins.push({ x: cx, y: cy });
 		});
 	}
 
-	if (typeof window !== "undefined" && window.scrollY > 0) {
+	if (typeof window !== "undefined" && scrollYBefore > 0) {
 		window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
 	}
 
@@ -187,6 +213,8 @@ export function applyTntDetonationScatter(params: {
 
 	const epiX = fxW / 2;
 	const epiY = fxH / 2;
+	const blastDiameter = Math.max(420, Math.hypot(fxW, fxH) * 0.62);
+
 	for (let i = 0; i < driftStates.length; i++) {
 		const d = driftStates[i];
 		const g = gridRects.get(i);
@@ -197,22 +225,33 @@ export function applyTntDetonationScatter(params: {
 		d.tiltX = 0;
 		d.tiltY = 0;
 		if (g) {
-			d.x = posMod(cam.camX + (g.cx - epiX), worldW);
-			d.y = posMod(cam.camY + (g.cy - epiY), worldH);
+			// Match exact visual viewport coordinates into stage-local cosmos coordinates (zero jump!)
+			const localX = g.cx - stageLeft;
+			const localY = g.cy - stageTopAfterScroll;
+			d.x = posMod(cam.camX + (localX - stageW / 2), worldW);
+			d.y = posMod(cam.camY + (localY - stageH / 2), worldH);
+
 			const rx = g.cx - epiX;
 			const ry = g.cy - epiY;
 			const dist = Math.hypot(rx, ry);
 			const baseAngle = dist < 36 ? i * 2.39996 + 0.4 : Math.atan2(ry, rx);
-			const angle = baseAngle + (Math.random() - 0.5) * 0.42;
-			const proxBoost = clamp(1 - dist / Math.max(360, fxW * 0.55), 0.15, 1);
-			const blastSpeed =
-				(380 + proxBoost * 460 + Math.random() * 140) / d.mass;
+			const angle = baseAngle + (Math.random() - 0.5) * 0.34;
+			// Vanilla Minecraft explosion entity knockback falloff: exposure = 1 - dist / (2 * radius)
+			const exposure = clamp(1 - dist / blastDiameter, 0.16, 1);
+			const knockback = exposure * exposure * 0.55 + exposure * 0.45;
+			const blastSpeed = (320 + knockback * 580 + Math.random() * 120) / d.mass;
 			d.vx = Math.cos(angle) * blastSpeed;
 			d.vy = Math.sin(angle) * blastSpeed;
 			d.blastVx = d.vx;
 			d.blastVy = d.vy;
+			// Shockwave 3D inertial recoil so cards visibly rock from the blast wave
+			d.nullVx = Math.cos(angle) * (120 + knockback * 220);
+			d.nullVy = Math.sin(angle) * (120 + knockback * 220);
+			d.tiltY = clamp(Math.cos(angle) * (4 + knockback * 7), -11, 11);
+			d.tiltX = clamp(-Math.sin(angle) * (3.5 + knockback * 5.5), -9, 9);
 			d.blastSpin =
-				(Math.random() < 0.5 ? -1 : 1) * (55 + Math.random() * 75);
+				(Math.random() < 0.5 ? -1 : 1) *
+				(45 + knockback * 85 + Math.random() * 30);
 			d.blastScaleRatio = clamp(
 				g.w / Math.max(1, DRIFT_CARD_W * DRIFT_BASE_SCALE * d.depth),
 				0.65,
@@ -236,4 +275,6 @@ export function applyTntDetonationScatter(params: {
 		d.renderTilt = 0;
 		d.resumeRamp = 1;
 	}
+
+	return cardOrigins;
 }

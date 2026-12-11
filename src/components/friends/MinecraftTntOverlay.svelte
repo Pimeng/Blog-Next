@@ -164,7 +164,7 @@
 	}
 
 	.mc-tnt-cube.is-tnt-flash .mc-tnt-face::after {
-		opacity: 0.92;
+		opacity: 0.98;
 	}
 
 	.mc-tnt-front {
@@ -212,6 +212,11 @@
 	}
 
 	.mc-blast-flash {
-		background: rgba(255, 255, 255, 0.92);
+		background: radial-gradient(
+			circle at 50% 50%,
+			rgba(255, 255, 255, 0.92) 0%,
+			rgba(255, 255, 255, 0.34) 30%,
+			transparent 66%
+		);
 	}
 </style>

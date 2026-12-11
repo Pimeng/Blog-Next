@@ -424,12 +424,14 @@
 
 	function detonateTntIntoCosmos(): void {
 		syncFxCanvasSize();
-		applyTntDetonationScatter({
+		const cardOrigins = applyTntDetonationScatter({
 			stageEl,
 			driftStates,
 			cam,
 			worldW,
 			worldH,
+			stageW,
+			stageH,
 			fxW,
 			fxH,
 		});
@@ -438,7 +440,7 @@
 		paused = false;
 		viewMode = "cosmos";
 		void svelteTick().then(() => applyDriftTransforms());
-		tntVisual = tntFx.triggerExplosion(fxW, fxH, isMobile);
+		tntVisual = tntFx.triggerExplosion(fxW, fxH, isMobile, cardOrigins);
 	}
 
 	function toggleViewMode(): void {

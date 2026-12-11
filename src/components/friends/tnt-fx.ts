@@ -1,5 +1,17 @@
-import { clamp, mulberry32 } from "./helpers";
-import type { McExplosionSprite, TntVisualState } from "./types";
+import { clamp } from "./helpers";
+import {
+	createMinecraftSpriteAtlas,
+	EXPLOSION_FRAME_COUNT,
+	EXPLOSION_TINT_LEVELS,
+	GENERIC_FRAME_COUNT,
+	POOF_TINT_LEVELS,
+	SMOKE_TINT_LEVELS,
+} from "./mc-explosion-sprites";
+import type {
+	BlastCardOrigin,
+	McExplosionSprite,
+	TntVisualState,
+} from "./types";
 import { TNT_PRIME_DURATION } from "./types";
 
 const MC_FUSE_URL = "/assets/audio/mc-fuse.mp3";
@@ -10,116 +22,12 @@ const MC_EXPLODE_URLS = [
 	"/assets/audio/mc-explode4.mp3",
 ];
 
-const PUFF_MASKS: readonly (readonly string[])[] = [
-	[
-		"..####..",
-		".######.",
-		"########",
-		"########",
-		"########",
-		"########",
-		".######.",
-		"..####..",
-	],
-	[
-		"..####..",
-		".######.",
-		"########",
-		"#######.",
-		"########",
-		".######.",
-		"..####..",
-		"........",
-	],
-	[
-		"...##...",
-		".######.",
-		".######.",
-		"#######.",
-		".######.",
-		"..####..",
-		"........",
-		"........",
-	],
-	[
-		"........",
-		"..####..",
-		".#####..",
-		".######.",
-		"..####..",
-		"...##...",
-		"........",
-		"........",
-	],
-	[
-		"........",
-		"..###...",
-		".#####..",
-		".####...",
-		"..###...",
-		"........",
-		"........",
-		"........",
-	],
-	[
-		"........",
-		"........",
-		"..###...",
-		"..####..",
-		"..###...",
-		"........",
-		"........",
-		"........",
-	],
-	[
-		"........",
-		"........",
-		"...##...",
-		"..###...",
-		"...#....",
-		"........",
-		"........",
-		"........",
-	],
-	[
-		"........",
-		"........",
-		"........",
-		"...##...",
-		"...#....",
-		"........",
-		"........",
-		"........",
-	],
-];
-
-function makePuffSet(palette: readonly [string, string, string, string]): HTMLCanvasElement[] {
-	const rand = mulberry32(palette[0].charCodeAt(1) * 997);
-	return PUFF_MASKS.map((mask) => {
-		const c = document.createElement("canvas");
-		c.width = 8;
-		c.height = 8;
-		const ctx = c.getContext("2d");
-		if (!ctx) return c;
-		for (let y = 0; y < 8; y++) {
-			for (let x = 0; x < 8; x++) {
-				if (mask[y][x] !== "#") continue;
-				const shade = (x + y) / 14 + (rand() - 0.5) * 0.28;
-				const col =
-					shade < 0.35
-						? palette[0]
-						: shade < 0.62
-							? palette[1]
-							: shade < 0.85
-								? palette[2]
-								: palette[3];
-				ctx.fillStyle = col;
-				ctx.fillRect(x, y, 1, 1);
-			}
-		}
-		return c;
-	});
-}
+/** Minecraft Java Edition runs game ticks at 20 TPS (50ms per tick). */
+const MC_TICK_SEC = 0.05;
+/** Vanilla `HugeExplosionSeedParticle` lives for exactly 8 ticks (400ms). */
+const EMITTER_TOTAL_TICKS = 8;
+/** Virtual 3D camera focal length (px) for depth-sorted billboard projection. */
+const PERSPECTIVE_FOCAL = 720;
 
 export interface TntFxController {
 	readonly visual: TntVisualState;
@@ -129,7 +37,12 @@ export interface TntFxController {
 	cancelSpritePrebuild: () => void;
 	preloadMcTntAudio: () => void;
 	startPriming: (fxW: number, fxH: number, isMobile: boolean) => TntVisualState;
-	triggerExplosion: (fxW: number, fxH: number, isMobile: boolean) => TntVisualState;
+	triggerExplosion: (
+		fxW: number,
+		fxH: number,
+		isMobile: boolean,
+		cardOrigins?: readonly BlastCardOrigin[],
+	) => TntVisualState;
 	stepFrame: (params: {
 		dt: number;
 		fxW: number;
@@ -160,27 +73,18 @@ export function createTntFxController(): TntFxController {
 		fxHasContent: false,
 	};
 
+	const sprites = createMinecraftSpriteAtlas();
+	const mcParticles: McExplosionSprite[] = [];
+
 	let tntElapsed = 0;
-	let tntSparkAccum = 0;
+	let fuseTickAccum = 0;
 	let blastShakeElapsed = 0;
 	let blastShakeActive = false;
-	const mcParticles: McExplosionSprite[] = [];
-	const explosionFrames: HTMLCanvasElement[][] = [];
-	let poofFrames: HTMLCanvasElement[] = [];
-	let smokeFrames: HTMLCanvasElement[] = [];
 
-	let spriteBuildIdleId: number | null = null;
-	let spriteBuildDone = false;
-	let spriteBuildNextVariant = 0;
-	let spriteBuildNextFrame = 0;
-	let spriteBuildLobesCache: Array<{
-		x: number;
-		y: number;
-		r: number;
-		phase: number;
-	}> | null = null;
-	let spriteBuildDitherCache: Float32Array | null = null;
-	let spriteBuildSmoothErodeCache: Float32Array | null = null;
+	// Vanilla `HugeExplosionSeedParticle` 8-tick emitter state
+	let emitterActive = false;
+	let emitterTick = 0;
+	let emitterTickAccum = 0;
 
 	let tntAudioCtx: AudioContext | null = null;
 	let mcFuseBuffer: AudioBuffer | null = null;
@@ -189,326 +93,332 @@ export function createTntFxController(): TntFxController {
 	let activeFuseSource: AudioBufferSourceNode | null = null;
 	let activeFuseEl: HTMLAudioElement | null = null;
 
-	function ensurePuffSprites(): void {
-		if (typeof document === "undefined" || poofFrames.length > 0) return;
-		poofFrames = makePuffSet(["#ffffff", "#efefef", "#d4d4d4", "#b4b4b4"]);
-		smokeFrames = makePuffSet(["#9a9a9a", "#7c7c7c", "#5e5e5e", "#424242"]);
+	function randomRot90(): 0 | 1 | 2 | 3 {
+		return (Math.floor(Math.random() * 4) & 3) as 0 | 1 | 2 | 3;
 	}
 
-	function initExplosionVariantSeed(v: number): void {
-		const rand = mulberry32(90421 + v * 7919);
-		spriteBuildLobesCache = Array.from({ length: 10 }, (_, idx) => {
-			const ang = (idx / 10) * Math.PI * 2 + (rand() - 0.5) * 0.55;
-			const dist = idx < 3 ? rand() * 0.24 : 0.28 + rand() * 0.34;
-			return {
-				x: Math.cos(ang) * dist,
-				y: Math.sin(ang) * dist,
-				r: 0.34 + rand() * 0.24,
-				phase: rand() * Math.PI * 2,
-			};
+	/**
+	 * Vanilla `PrimedTnt.tick()` spawns dark `ParticleTypes.SMOKE` right above the block (`y + 0.5`)
+	 * every game tick (50ms), rising gently upward with `friction = 0.96` and `gravity = -0.1`.
+	 */
+	function spawnFuseSmoke(): void {
+		sprites.ensureGenericSprites();
+		const ox = visual.posX + visual.jitterX + (Math.random() - 0.5) * 14;
+		const oy =
+			visual.posY -
+			56 * visual.scale +
+			visual.jitterY +
+			(Math.random() - 0.5) * 6;
+		mcParticles.push({
+			kind: "smoke",
+			x: ox,
+			y: oy,
+			z: 36 + (Math.random() - 0.5) * 18,
+			vx: (Math.random() - 0.5) * 28,
+			vy: -(48 + Math.random() * 42),
+			vz: (Math.random() - 0.5) * 18,
+			size: 16 + Math.random() * 14,
+			variant: 0,
+			tintIdx: Math.floor(Math.random() * SMOKE_TINT_LEVELS.length),
+			flipX: Math.random() < 0.5,
+			flipY: Math.random() < 0.5,
+			rot90: randomRot90(),
+			life: 0,
+			maxLife: 0.42 + Math.random() * 0.28,
+			tickFriction: 0.96,
+			gravityY: -46,
 		});
-		const dither = new Float32Array(32 * 32);
-		const erodeNoise = new Float32Array(32 * 32);
-		for (let i = 0; i < 32 * 32; i++) {
-			dither[i] = rand();
-			erodeNoise[i] = rand();
-		}
-		const smoothErode = new Float32Array(32 * 32);
-		for (let y = 0; y < 32; y++) {
-			for (let x = 0; x < 32; x++) {
-				const x1 = Math.min(31, x + 1);
-				const y1 = Math.min(31, y + 1);
-				smoothErode[y * 32 + x] =
-					(erodeNoise[y * 32 + x] +
-						erodeNoise[y * 32 + x1] +
-						erodeNoise[y1 * 32 + x] +
-						erodeNoise[y1 * 32 + x1]) *
-					0.25;
-			}
-		}
-		spriteBuildDitherCache = dither;
-		spriteBuildSmoothErodeCache = smoothErode;
 	}
 
-	function buildMinecraftSpriteChunk(maxFrames: number, isMobile: boolean): boolean {
-		if (typeof document === "undefined" || spriteBuildDone) return true;
-		ensurePuffSprites();
-
-		const targetVariants = isMobile ? 1 : 3;
-		let built = 0;
-
-		while (spriteBuildNextVariant < targetVariants && built < maxFrames) {
-			if (spriteBuildNextFrame === 0) {
-				initExplosionVariantSeed(spriteBuildNextVariant);
-				if (!explosionFrames[spriteBuildNextVariant]) {
-					explosionFrames[spriteBuildNextVariant] = [];
-				}
-			}
-			const lobes = spriteBuildLobesCache!;
-			const dither = spriteBuildDitherCache!;
-			const smoothErode = spriteBuildSmoothErodeCache!;
-			const f = spriteBuildNextFrame;
-
-			const canvas = document.createElement("canvas");
-			canvas.width = 32;
-			canvas.height = 32;
-			const ctx = canvas.getContext("2d");
-			if (ctx) {
-				const img = ctx.createImageData(32, 32);
-				const data = img.data;
-				const t = f / 15;
-				const cloudScale =
-					f === 0
-						? 0.48
-						: f === 1
-							? 0.74
-							: f <= 5
-								? 0.86 + (f - 2) * 0.045
-								: 1.0 + (f - 5) * 0.015;
-				const erodeCutoff =
-					f < 4 ? -0.3 : f < 10 ? (f - 3) * 0.105 : 0.63 + (f - 9) * 0.058;
-				const baseLum =
-					f === 0
-						? 255
-						: f <= 2
-							? 248 - f * 6
-							: f <= 6
-								? 234 - (f - 2) * 14
-								: Math.max(76, 178 - (f - 6) * 11.5);
-				const spread = 1 + t * 0.28;
-
-				for (let py = 0; py < 32; py++) {
-					for (let px = 0; px < 32; px++) {
-						const nx = (px - 15.5) / (14.5 * cloudScale);
-						const ny = (py - 15.5) / (14.5 * cloudScale);
-						const distC = Math.hypot(nx, ny);
-						if (distC > 1.15) continue;
-
-						let field = 0;
-						for (let l = 0; l < lobes.length; l++) {
-							const lb = lobes[l];
-							const dx = nx - lb.x * spread;
-							const dy = ny - lb.y * spread;
-							const d2 = dx * dx + dy * dy;
-							const r2 = lb.r * lb.r;
-							if (d2 < r2 * 2.1) {
-								field += Math.max(0, 1 - d2 / (r2 * 1.45));
-							}
-						}
-
-						const idx = py * 32 + px;
-						const pixNoise = dither[idx];
-						const chunkNoise = smoothErode[idx];
-						const centerHollow =
-							f >= 5
-								? Math.max(0, 1 - distC / (0.45 + (f - 5) * 0.065)) *
-									(0.28 + (f - 5) * 0.075)
-								: 0;
-						const density =
-							field * 0.72 + (chunkNoise - 0.5) * 0.34 - centerHollow;
-						if (density < 0.34 + erodeCutoff) continue;
-
-						const shadeDir = (-nx * 0.55 - ny * 0.65) * 28;
-						const depthBoost = clamp((density - (0.34 + erodeCutoff)) * 42, -16, 26);
-						const grain = (pixNoise - 0.5) * 26;
-						const rawLum = clamp(baseLum + shadeDir + depthBoost + grain, 48, 255);
-						const qLum = Math.round(rawLum / 16) * 16;
-
-						const o = idx * 4;
-						data[o] = clamp(qLum + (f <= 1 ? 4 : 0), 0, 255);
-						data[o + 1] = clamp(qLum + (f === 0 ? 2 : 0), 0, 255);
-						data[o + 2] = clamp(qLum - (f <= 1 ? 3 : 0), 0, 255);
-						data[o + 3] = 255;
-					}
-				}
-				ctx.putImageData(img, 0, 0);
-			}
-			explosionFrames[spriteBuildNextVariant].push(canvas);
-			spriteBuildNextFrame++;
-			built++;
-
-			if (spriteBuildNextFrame >= 16) {
-				spriteBuildNextFrame = 0;
-				spriteBuildNextVariant++;
-			}
-		}
-
-		if (spriteBuildNextVariant >= targetVariants) {
-			spriteBuildDone = true;
-			spriteBuildLobesCache = null;
-			spriteBuildDitherCache = null;
-			spriteBuildSmoothErodeCache = null;
-			return true;
-		}
-		return false;
-	}
-
-	function scheduleSpritePrebuild(isMobile: boolean): void {
-		if (spriteBuildDone || spriteBuildIdleId !== null || typeof window === "undefined") {
-			return;
-		}
-		const runChunk = () => {
-			spriteBuildIdleId = null;
-			const done = buildMinecraftSpriteChunk(isMobile ? 2 : 4, isMobile);
-			if (!done) {
-				scheduleSpritePrebuild(isMobile);
-			}
-		};
-		if (typeof window.requestIdleCallback === "function") {
-			spriteBuildIdleId = window.requestIdleCallback(runChunk, { timeout: 220 });
-		} else {
-			spriteBuildIdleId = setTimeout(runChunk, 40) as unknown as number;
-		}
-	}
-
-	function cancelSpritePrebuild(): void {
-		if (spriteBuildIdleId === null || typeof window === "undefined") return;
-		if (typeof window.cancelIdleCallback === "function") {
-			window.cancelIdleCallback(spriteBuildIdleId);
-		} else {
-			clearTimeout(spriteBuildIdleId);
-		}
-		spriteBuildIdleId = null;
-	}
-
-	function spawnLaunchPuff(x: number, y: number, isMobile: boolean): void {
-		const count = isMobile ? 8 : 14;
+	/** Subtle dark smoke burst when TNT pops into view on ignition. */
+	function spawnIgnitionPuff(fxH: number, isMobile: boolean): void {
+		sprites.ensureGenericSprites();
+		const count = isMobile ? 6 : 10;
+		const baseY = fxH * 0.46;
 		for (let i = 0; i < count; i++) {
-			const ang = -Math.PI * (0.15 + Math.random() * 0.7);
-			const spd = 90 + Math.random() * 240;
+			const ang = -Math.PI * (0.18 + Math.random() * 0.64);
+			const spd = 70 + Math.random() * 170;
+			const isSmoke = i % 2 === 0;
 			mcParticles.push({
-				kind: i % 3 === 0 ? "smoke" : "poof",
-				x: x + (Math.random() - 0.5) * 44,
-				y: y + (Math.random() - 0.5) * 16,
+				kind: isSmoke ? "smoke" : "poof",
+				x: (Math.random() - 0.5) * 44,
+				y: baseY + (Math.random() - 0.5) * 18,
+				z: (Math.random() - 0.5) * 40,
 				vx: Math.cos(ang) * spd,
 				vy: Math.sin(ang) * spd,
-				size: 30 + Math.random() * 28,
+				vz: (Math.random() - 0.5) * 35,
+				size: 18 + Math.random() * 18,
 				variant: 0,
+				tintIdx: Math.floor(
+					Math.random() *
+						(isSmoke ? SMOKE_TINT_LEVELS.length : POOF_TINT_LEVELS.length),
+				),
 				flipX: Math.random() < 0.5,
 				flipY: Math.random() < 0.5,
-				delay: 0,
+				rot90: randomRot90(),
 				life: 0,
-				maxLife: 0.34 + Math.random() * 0.24,
-				drag: 3.4,
-				gravity: -28,
+				maxLife: 0.34 + Math.random() * 0.22,
+				tickFriction: isSmoke ? 0.94 : 0.9,
+				gravityY: -36,
 			});
 		}
 	}
 
-	function spawnFuseSmoke(fxW: number, fxH: number): void {
-		const cx = fxW / 2 + visual.posX + visual.jitterX;
-		const cy = fxH / 2 + visual.posY - 54 * visual.scale + visual.jitterY;
-		mcParticles.push({
-			kind: Math.random() < 0.72 ? "smoke" : "poof",
-			x: cx + (Math.random() - 0.5) * 14,
-			y: cy + (Math.random() - 0.5) * 8,
-			vx: (Math.random() - 0.5) * 34,
-			vy: -(52 + Math.random() * 58),
-			size: 20 + Math.random() * 14,
-			variant: 0,
-			flipX: Math.random() < 0.5,
-			flipY: Math.random() < 0.5,
-			delay: 0,
-			life: 0,
-			maxLife: 0.38 + Math.random() * 0.24,
-			drag: 2.2,
-			gravity: -22,
-		});
-	}
-
-	function spawnMinecraftExplosion(
-		cx: number,
-		cy: number,
+	/**
+	 * Vanilla `HugeExplosionSeedParticle.tick()`:
+	 * Runs for 8 ticks (`tickIdx = 0..7`). Each tick spawns 6 stationary `HugeExplosionParticle`
+	 * instances in a 3D triangular distribution `(rand - rand) * 4.0`, with:
+	 * - `quadSize = 2.0 * (1.0 - (tickIdx / 8) * 0.5)` (early ticks huge, trailing ticks smaller)
+	 * - `lifetime = 6 + nextInt(4)` ticks (0.30s–0.45s crisp 16-frame playback)
+	 * - `rCol = gCol = bCol = rand * 0.6 + 0.4` (distinct per-particle brightness contrast!)
+	 */
+	function emitHugeExplosionTick(
+		tickIdx: number,
 		fxW: number,
 		fxH: number,
 		isMobile: boolean,
 	): void {
-		if (!spriteBuildDone) {
-			buildMinecraftSpriteChunk(64, isMobile);
+		if (!sprites.isReady()) {
+			sprites.buildChunk(64, isMobile);
 		}
-		const variantCount = Math.max(1, explosionFrames.length);
-		const maxDist = Math.hypot(fxW / 2, fxH / 2) || 1;
+		const variantCount = Math.max(1, sprites.explosionTinted.length);
+		const perTickCount = isMobile ? 4 : 6;
 
-		const stepX = isMobile
-			? Math.max(150, fxW / 3.2)
-			: Math.max(130, Math.min(200, fxW / 8));
-		const stepY = isMobile
-			? Math.max(160, fxH / 4.2)
-			: Math.max(120, Math.min(180, fxH / 5.5));
-		const cols = Math.max(1, Math.ceil(fxW / stepX));
-		const rows = Math.max(1, Math.ceil(fxH / stepY));
+		// 4.0-block vanilla radius mapped proportionally to the viewport around the TNT block
+		const spreadX = isMobile
+			? Math.min(fxW * 0.44, 240)
+			: Math.min(fxW * 0.34, 430);
+		const spreadY = isMobile
+			? Math.min(fxH * 0.34, 240)
+			: Math.min(fxH * 0.36, 330);
+		const spreadZ = isMobile ? 160 : 250;
 
-		for (let r = 0; r <= rows; r++) {
-			for (let c = 0; c <= cols; c++) {
-				const px = (c / cols) * fxW + (Math.random() - 0.5) * stepX * 0.65;
-				const py = (r / rows) * fxH + (Math.random() - 0.5) * stepY * 0.65;
-				const dist = Math.hypot(px - cx, py - cy);
-				const waveDelay = (dist / maxDist) * 0.13 + Math.random() * 0.04;
-				const spriteSize = Math.max(stepX, stepY) * (1.45 + Math.random() * 0.65);
+		const emitterProg = tickIdx / EMITTER_TOTAL_TICKS;
+		// Exact vanilla HugeExplosionParticle size decay: 2.0 -> 1.0 across the 8 emitter ticks
+		const vanillaQuadScale = 2.0 * (1.0 - emitterProg * 0.5);
+		const baseUnit = isMobile ? 104 : 138;
 
-				mcParticles.push({
-					kind: "explosion",
-					x: px,
-					y: py,
-					vx: ((px - cx) / Math.max(40, dist)) * (25 + Math.random() * 45),
-					vy: ((py - cy) / Math.max(40, dist)) * (25 + Math.random() * 45) - 12,
-					size: spriteSize,
-					variant: Math.floor(Math.random() * variantCount),
-					flipX: Math.random() < 0.5,
-					flipY: Math.random() < 0.5,
-					delay: waveDelay,
-					life: 0,
-					maxLife: 0.62 + Math.random() * 0.26,
-					drag: 3.0,
-					gravity: -10,
-				});
-			}
-		}
+		// On tick 0, add 2 blazing core clouds right on top of the TNT so it vanishes organically
+		const totalThisTick = tickIdx === 0 ? perTickCount + 2 : perTickCount;
 
-		const epicenterCount = isMobile ? 7 : 16;
-		for (let i = 0; i < epicenterCount; i++) {
-			const ang = (i / epicenterCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-			const rad =
-				i < 3 ? Math.random() * 40 : 65 + Math.random() * (isMobile ? 120 : 190);
+		for (let i = 0; i < totalThisTick; i++) {
+			const isCoreFlash = tickIdx === 0 && i < 2;
+			const spreadMult = isCoreFlash ? 0.24 : tickIdx === 0 ? 0.68 : 1.0;
+
+			// Exact vanilla triangular distribution: (rand - rand) * spread
+			const x = (Math.random() - Math.random()) * spreadX * spreadMult;
+			const y = (Math.random() - Math.random()) * spreadY * spreadMult;
+			const z = isCoreFlash
+				? 60 + Math.random() * 80
+				: (Math.random() - Math.random()) * spreadZ;
+
+			const size = baseUnit * vanillaQuadScale * (0.9 + Math.random() * 0.22);
+
+			// Exact vanilla lifetime: 6 + nextInt(4) ticks (slightly padded by 0.5 tick for crisp 60Hz readability)
+			const lifetimeTicks = 6.5 + Math.floor(Math.random() * 4);
+			const tintIdx = isCoreFlash
+				? EXPLOSION_TINT_LEVELS.length - 1 - Math.floor(Math.random() * 2)
+				: Math.floor(Math.random() * EXPLOSION_TINT_LEVELS.length);
+
 			mcParticles.push({
 				kind: "explosion",
-				x: cx + Math.cos(ang) * rad,
-				y: cy + Math.sin(ang) * rad,
-				vx: Math.cos(ang) * (50 + Math.random() * 90),
-				vy: Math.sin(ang) * (50 + Math.random() * 90),
-				size: (isMobile ? 170 : 210) + Math.random() * (isMobile ? 90 : 130),
+				x,
+				y,
+				z,
+				// Vanilla HugeExplosionParticle is completely stationary in world space!
+				vx: 0,
+				vy: 0,
+				vz: 0,
+				size,
 				variant: Math.floor(Math.random() * variantCount),
+				tintIdx,
 				flipX: Math.random() < 0.5,
 				flipY: Math.random() < 0.5,
-				delay: i < 3 ? 0 : Math.random() * 0.06,
+				rot90: randomRot90(),
 				life: 0,
-				maxLife: 0.58 + Math.random() * 0.24,
-				drag: 3.2,
-				gravity: -8,
+				maxLife: lifetimeTicks * MC_TICK_SEC,
+				tickFriction: 1,
+				gravityY: 0,
 			});
 		}
+	}
 
-		const puffCount = isMobile ? 22 : 64;
-		for (let i = 0; i < puffCount; i++) {
-			const ang = (i / puffCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
-			const spd = 220 + Math.random() * (isMobile ? 540 : 760);
-			const isDarkSmoke = i % 4 === 0;
+	/**
+	 * Vanilla `Explosion.finalizeExplosion` radial `POOF` (`ExplodeParticle`) + `SMOKE` (`SmokeParticle`):
+	 * - Every blasted Overview card acts like a destroyed Minecraft block:
+	 *   spawns `POOF` at midpoint `((pos + center) / 2)` and dark `SMOKE` at `pos`,
+	 *   with vanilla radial velocity `d7 = (0.5 / (dist / R + 0.1)) * (rand^2 + 0.3)`.
+	 * - Supplemented by a 3D spherical shell of radial `POOF` & dark `SMOKE` around the epicenter.
+	 */
+	function spawnRadialPoofAndSmoke(
+		fxW: number,
+		fxH: number,
+		isMobile: boolean,
+		cardOrigins: readonly BlastCardOrigin[],
+	): void {
+		sprites.ensureGenericSprites();
+		const epiX = fxW / 2;
+		const epiY = fxH / 2;
+		const blastRadius = Math.max(260, Math.min(fxW, fxH) * 0.44);
+		const speedScale = isMobile ? 235 : 310;
+
+		const pushPoof = (
+			x: number,
+			y: number,
+			z: number,
+			vx: number,
+			vy: number,
+			vz: number,
+		) => {
+			// Vanilla ExplodeParticle quadSize: 0.1 * (rand * rand * 6 + 1) -> crisp mix of small & chunky puffs
+			const r = Math.random();
+			const size = (isMobile ? 16 : 20) + r * r * (isMobile ? 34 : 46);
+			// Vanilla ExplodeParticle lifetime: 16 / (rand * 0.8 + 0.2) + 2 ticks (compressed cleanly for web UX)
+			const maxLife = 0.58 + 0.34 / (Math.random() * 0.72 + 0.28);
 			mcParticles.push({
-				kind: isDarkSmoke ? "smoke" : "poof",
-				x: cx + Math.cos(ang) * (12 + Math.random() * 40),
-				y: cy + Math.sin(ang) * (12 + Math.random() * 40),
-				vx: Math.cos(ang) * spd,
-				vy: Math.sin(ang) * spd,
-				size: isDarkSmoke ? 26 + Math.random() * 24 : 36 + Math.random() * 44,
+				kind: "poof",
+				x,
+				y,
+				z,
+				vx,
+				vy,
+				vz,
+				size,
 				variant: 0,
+				tintIdx: Math.floor(Math.random() * POOF_TINT_LEVELS.length),
 				flipX: Math.random() < 0.5,
 				flipY: Math.random() < 0.5,
-				delay: Math.random() * 0.05,
+				rot90: randomRot90(),
 				life: 0,
-				maxLife: 0.56 + Math.random() * 0.44,
-				drag: 2.7 + Math.random() * 1.1,
-				gravity: isDarkSmoke ? -36 : -14,
+				maxLife,
+				tickFriction: 0.9,
+				gravityY: -38,
 			});
+		};
+
+		const pushSmoke = (
+			x: number,
+			y: number,
+			z: number,
+			vx: number,
+			vy: number,
+			vz: number,
+		) => {
+			const size = (isMobile ? 16 : 20) + Math.random() * (isMobile ? 18 : 26);
+			const maxLife = 0.78 + Math.random() * 0.88;
+			mcParticles.push({
+				kind: "smoke",
+				x,
+				y,
+				z,
+				vx,
+				vy,
+				vz,
+				size,
+				variant: 0,
+				tintIdx: Math.floor(Math.random() * SMOKE_TINT_LEVELS.length),
+				flipX: Math.random() < 0.5,
+				flipY: Math.random() < 0.5,
+				rot90: randomRot90(),
+				life: 0,
+				maxLife,
+				tickFriction: 0.94,
+				gravityY: -62,
+			});
+		};
+
+		// 1. Card-block destruction bursts (each visible Overview card emits vanilla POOF + SMOKE)
+		const maxCardBursts = isMobile ? 8 : 16;
+		const stride = Math.max(1, Math.floor(cardOrigins.length / maxCardBursts));
+		for (
+			let i = 0;
+			i < cardOrigins.length && i / stride < maxCardBursts;
+			i += stride
+		) {
+			const origin = cardOrigins[i];
+			const dx = origin.x - epiX;
+			const dy = origin.y - epiY;
+			const dz = (Math.random() - 0.5) * 140;
+			const dist = Math.hypot(dx, dy, dz) || 1;
+			const nx = dx / dist;
+			const ny = dy / dist;
+			const nz = dz / dist;
+
+			const r = Math.random();
+			const d7 = (0.5 / (dist / blastRadius + 0.1)) * (r * r + 0.3);
+			const speed = clamp(d7 * speedScale, 120, isMobile ? 640 : 880);
+			const vx = nx * speed;
+			const vy = ny * speed;
+			const vz = nz * speed * 0.5;
+
+			// Vanilla POOF spawns halfway between block and explosion center
+			pushPoof(
+				dx * 0.5 + (Math.random() - 0.5) * 24,
+				dy * 0.5 + (Math.random() - 0.5) * 24,
+				dz * 0.5,
+				vx * (0.85 + Math.random() * 0.3),
+				vy * (0.85 + Math.random() * 0.3),
+				vz,
+			);
+			// Vanilla SMOKE spawns right at the destroyed block position
+			pushSmoke(
+				dx + (Math.random() - 0.5) * 36,
+				dy + (Math.random() - 0.5) * 24,
+				dz,
+				vx * (0.65 + Math.random() * 0.25),
+				vy * (0.65 + Math.random() * 0.25),
+				vz,
+			);
+		}
+
+		// 2. Spherical 3D shockwave shell of radial POOF & dark SMOKE around the TNT epicenter
+		const shellPoofCount = isMobile ? 18 : 42;
+		for (let i = 0; i < shellPoofCount; i++) {
+			// Uniform spherical direction
+			const u = Math.random() * 2 - 1;
+			const theta = Math.random() * Math.PI * 2;
+			const s = Math.sqrt(Math.max(0, 1 - u * u));
+			const nx = s * Math.cos(theta);
+			const ny = s * Math.sin(theta);
+			const nz = u;
+
+			const spawnR = (0.14 + Math.random() * 0.55) * (isMobile ? 120 : 175);
+			const r = Math.random();
+			const d7 = (0.5 / (spawnR / blastRadius + 0.1)) * (r * r + 0.3);
+			const speed = clamp(d7 * speedScale, 140, isMobile ? 680 : 960);
+
+			pushPoof(
+				nx * spawnR,
+				ny * spawnR,
+				nz * spawnR * 0.75,
+				nx * speed,
+				ny * speed,
+				nz * speed * 0.6,
+			);
+		}
+
+		const shellSmokeCount = isMobile ? 10 : 24;
+		for (let i = 0; i < shellSmokeCount; i++) {
+			const u = Math.random() * 2 - 1;
+			const theta = Math.random() * Math.PI * 2;
+			const s = Math.sqrt(Math.max(0, 1 - u * u));
+			const nx = s * Math.cos(theta);
+			const ny = s * Math.sin(theta);
+			const nz = u;
+
+			const spawnR = (0.28 + Math.random() * 0.65) * (isMobile ? 145 : 220);
+			const r = Math.random();
+			const d7 = (0.5 / (spawnR / blastRadius + 0.1)) * (r * r + 0.3);
+			const speed = clamp(d7 * speedScale * 0.78, 95, isMobile ? 480 : 680);
+
+			pushSmoke(
+				nx * spawnR,
+				ny * spawnR,
+				nz * spawnR * 0.75,
+				nx * speed,
+				ny * speed,
+				nz * speed * 0.55,
+			);
 		}
 	}
 
@@ -521,51 +431,117 @@ export function createTntFxController(): TntFxController {
 		ctx.clearRect(0, 0, fxW, fxH);
 		ctx.imageSmoothingEnabled = false;
 
+		const epiX = fxW / 2;
+		const epiY = fxH / 2;
+		const ticksStep = dt / MC_TICK_SEC;
+
+		// Step physics & cull expired particles
 		for (let i = mcParticles.length - 1; i >= 0; i--) {
 			const p = mcParticles[i];
-			if (p.delay > 0) {
-				p.delay -= dt;
-				continue;
-			}
 			p.life += dt;
-			const prog = p.life / p.maxLife;
-			if (prog >= 1) {
+			if (p.life >= p.maxLife) {
 				mcParticles.splice(i, 1);
 				continue;
 			}
-			const damp = Math.exp(-dt * p.drag);
-			p.vx *= damp;
-			p.vy = p.vy * damp + p.gravity * dt;
-			p.x += p.vx * dt;
-			p.y += p.vy * dt;
+			if (p.kind !== "explosion") {
+				const damp = p.tickFriction < 1 ? p.tickFriction ** ticksStep : 1;
+				p.vx *= damp;
+				p.vy = p.vy * damp + p.gravityY * dt;
+				p.vz *= damp;
+				p.x += p.vx * dt;
+				p.y += p.vy * dt;
+				p.z += p.vz * dt;
+			}
+		}
+
+		if (mcParticles.length === 0) {
+			visual.fxHasContent = false;
+			return;
+		}
+
+		// Painter's algorithm: sort back-to-front by 3D depth `z` so foreground puffs occlude background puffs
+		mcParticles.sort((a, b) => a.z - b.z);
+
+		for (let i = 0; i < mcParticles.length; i++) {
+			const p = mcParticles[i];
+			const prog = clamp(p.life / p.maxLife, 0, 0.9999);
 
 			let sprite: HTMLCanvasElement | undefined;
+			let sizeMult = 1;
 			if (p.kind === "explosion") {
-				const set = explosionFrames[p.variant] || explosionFrames[0];
-				if (set) {
-					sprite = set[Math.min(15, Math.floor(prog * 16))];
+				const variantBuckets =
+					sprites.explosionTinted[p.variant] ?? sprites.explosionTinted[0];
+				const tintedFrames = variantBuckets?.[p.tintIdx] ?? variantBuckets?.[0];
+				if (tintedFrames) {
+					sprite =
+						tintedFrames[
+							Math.min(
+								EXPLOSION_FRAME_COUNT - 1,
+								Math.floor(prog * EXPLOSION_FRAME_COUNT),
+							)
+						];
 				}
 			} else if (p.kind === "poof") {
-				sprite = poofFrames[Math.min(7, Math.floor(prog * 8))];
+				const set = sprites.poofSets[p.tintIdx] ?? sprites.poofSets[0];
+				if (set) {
+					sprite =
+						set[
+							Math.min(
+								GENERIC_FRAME_COUNT - 1,
+								Math.floor(prog * GENERIC_FRAME_COUNT),
+							)
+						];
+				}
 			} else {
-				sprite = smokeFrames[Math.min(7, Math.floor(prog * 8))];
+				const set = sprites.smokeSets[p.tintIdx] ?? sprites.smokeSets[0];
+				if (set) {
+					sprite =
+						set[
+							Math.min(
+								GENERIC_FRAME_COUNT - 1,
+								Math.floor(prog * GENERIC_FRAME_COUNT),
+							)
+						];
+				}
+				// Vanilla BaseAshSmokeParticle smooth pop-in scale ramp in early ticks
+				sizeMult = clamp(prog * 14, 0.35, 1);
 			}
 
 			if (!sprite) continue;
-			const s = Math.round(p.size);
-			const dx = Math.round(p.x);
-			const dy = Math.round(p.y);
 
-			if (p.flipX || p.flipY) {
+			// 3D perspective projection centered on viewport epicenter
+			const persp = PERSPECTIVE_FOCAL / Math.max(160, PERSPECTIVE_FOCAL - p.z);
+			const drawSize = Math.max(2, Math.round(p.size * sizeMult * persp));
+			const dx = Math.round(epiX + p.x * persp);
+			const dy = Math.round(epiY + p.y * persp);
+			const half = Math.round(drawSize / 2);
+
+			// Viewport culling
+			if (
+				dx + half < 0 ||
+				dx - half > fxW ||
+				dy + half < 0 ||
+				dy - half > fxH
+			) {
+				continue;
+			}
+
+			if (p.flipX || p.flipY || p.rot90 !== 0) {
 				ctx.save();
 				ctx.translate(dx, dy);
-				ctx.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
-				ctx.drawImage(sprite, -Math.round(s / 2), -Math.round(s / 2), s, s);
+				if (p.rot90 !== 0) {
+					ctx.rotate(p.rot90 * (Math.PI / 2));
+				}
+				if (p.flipX || p.flipY) {
+					ctx.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
+				}
+				ctx.drawImage(sprite, -half, -half, drawSize, drawSize);
 				ctx.restore();
 			} else {
-				ctx.drawImage(sprite, dx - Math.round(s / 2), dy - Math.round(s / 2), s, s);
+				ctx.drawImage(sprite, dx - half, dy - half, drawSize, drawSize);
 			}
 		}
+
 		visual.fxHasContent = true;
 	}
 
@@ -677,9 +653,10 @@ export function createTntFxController(): TntFxController {
 			const now = ctx.currentTime;
 			const src = ctx.createBufferSource();
 			src.buffer = buf;
-			src.playbackRate.value = 0.86 + Math.random() * 0.2;
+			// Vanilla Minecraft explosion pitch randomization: (1.0 + (rand - rand) * 0.2) * 0.7 -> ~0.7–1.0
+			src.playbackRate.value = 0.84 + (Math.random() - Math.random()) * 0.14;
 			const gain = ctx.createGain();
-			gain.gain.setValueAtTime(0.36, now);
+			gain.gain.setValueAtTime(0.38, now);
 			src.connect(gain).connect(ctx.destination);
 			src.start(now);
 			return;
@@ -687,39 +664,63 @@ export function createTntFxController(): TntFxController {
 
 		try {
 			const audio = new Audio(MC_EXPLODE_URLS[idx]);
-			audio.volume = 0.36;
+			audio.volume = 0.38;
 			void audio.play();
 		} catch {
 			// ignore
 		}
 	}
 
-	function startPriming(fxW: number, fxH: number, isMobile: boolean): TntVisualState {
-		ensurePuffSprites();
-		scheduleSpritePrebuild(isMobile);
+	function startPriming(
+		_fxW: number,
+		fxH: number,
+		isMobile: boolean,
+	): TntVisualState {
+		sprites.ensureGenericSprites();
+		sprites.schedulePrebuild(isMobile);
+		emitterActive = false;
+		emitterTick = 0;
+		emitterTickAccum = 0;
+
 		visual.phase = "priming";
 		tntElapsed = 0;
+		fuseTickAccum = 0;
 		visual.flashWhite = true;
-		visual.scale = 1.52;
+		visual.scale = 1.45;
 		visual.posX = 0;
-		visual.posY = fxH * 0.52 + 76;
-		visual.rotX = -38;
-		visual.rotY = 22;
-		visual.rotZ = -8;
+		visual.posY = fxH * 0.5 + 72;
+		visual.rotX = -34;
+		visual.rotY = 24;
+		visual.rotZ = -6;
 		visual.jitterX = 0;
 		visual.jitterY = 0;
 		visual.shadowOpacity = 0;
 		visual.shadowScale = 0.5;
-		tntSparkAccum = 0;
-		spawnLaunchPuff(fxW / 2, fxH - 18, isMobile);
+		visual.blastFlashAlpha = 0;
+
+		spawnIgnitionPuff(fxH, isMobile);
 		playTntLaunchAndFuse(TNT_PRIME_DURATION);
 		return { ...visual };
 	}
 
-	function triggerExplosion(fxW: number, fxH: number, isMobile: boolean): TntVisualState {
-		spawnMinecraftExplosion(fxW / 2, fxH / 2, fxW, fxH, isMobile);
+	function triggerExplosion(
+		fxW: number,
+		fxH: number,
+		isMobile: boolean,
+		cardOrigins: readonly BlastCardOrigin[] = [],
+	): TntVisualState {
+		// Start vanilla 8-tick `HugeExplosionSeedParticle` emitter (tick 0 fires immediately)
+		emitterActive = true;
+		emitterTick = 1;
+		emitterTickAccum = 0;
+		emitHugeExplosionTick(0, fxW, fxH, isMobile);
+
+		// Emit radial + card-block `POOF` & `SMOKE` immediately at detonation
+		spawnRadialPoofAndSmoke(fxW, fxH, isMobile, cardOrigins);
+
 		playTntExplosion();
-		visual.blastFlashAlpha = 0.58;
+		// Subtle tight epicenter core flash so crisp pixel sprites stay sharp and high-contrast
+		visual.blastFlashAlpha = 0.28;
 		blastShakeActive = true;
 		blastShakeElapsed = 0;
 		visual.phase = "exploding";
@@ -740,26 +741,29 @@ export function createTntFxController(): TntFxController {
 		let visualDirty = false;
 
 		if (visual.phase === "priming") {
-			if (!spriteBuildDone) {
-				buildMinecraftSpriteChunk(isMobile ? 2 : 4, isMobile);
+			if (!sprites.isReady()) {
+				sprites.buildChunk(isMobile ? 2 : 4, isMobile);
 			}
 			tntElapsed += dt;
 			const t = tntElapsed;
-			const startY = fxH * 0.52 + 76;
-			const launchDur = 0.44;
+			const remaining = Math.max(0, TNT_PRIME_DURATION - t);
+			const startY = fxH * 0.5 + 72;
+			const launchDur = 0.4;
 
-			visual.flashWhite = Math.floor(t / 0.125) % 2 === 0;
+			// Crisp vanilla TntRenderer white blink cadence + guaranteed pure-white flash right before boom
+			visual.flashWhite = remaining < 0.085 || Math.floor(t / 0.125) % 2 === 0;
 
 			if (t < launchDur) {
 				const u = t / launchDur;
-				const easeOut = 1 - Math.pow(1 - u, 2.6);
-				const arcLift = Math.sin(u * Math.PI) * 56 * (1 - u * 0.45);
+				const easeOut = 1 - (1 - u) ** 2.8;
+				// Crisp Minecraft ignition hop arc settling into center
+				const arcLift = Math.sin(u * Math.PI) * 52 * (1 - u * 0.4);
 				visual.posX = 0;
 				visual.posY = startY * (1 - easeOut) - arcLift;
-				visual.scale = 1.52 - 0.52 * easeOut;
-				visual.rotX = -38 + 14 * easeOut;
-				visual.rotY = 22 + 16 * easeOut;
-				visual.rotZ = -8 * (1 - easeOut);
+				visual.scale = 1.45 - 0.45 * easeOut;
+				visual.rotX = -34 + 10 * easeOut;
+				visual.rotY = 24 + 14 * easeOut;
+				visual.rotZ = -6 * (1 - easeOut);
 				visual.jitterX = 0;
 				visual.jitterY = 0;
 				visual.shadowOpacity = clamp((u - 0.3) / 0.7, 0, 1) * 0.54;
@@ -771,20 +775,23 @@ export function createTntFxController(): TntFxController {
 				visual.posX = 0;
 				visual.posY = 0;
 				visual.rotX = -24;
-				visual.rotY = 38 + fuseT * 14;
+				visual.rotY = 38 + fuseT * 12;
 				visual.rotZ = 0;
-				const h = clamp((fuseProg - 0.12) / 0.88, 0, 1);
-				visual.scale = 1 + h * h * h * h * 0.38;
+				// Exact vanilla TntRenderer swell curve: `1.0 + clamp(h)^4 * 0.30`
+				const h = clamp((fuseProg - 0.1) / 0.9, 0, 1);
+				const h2 = h * h;
+				visual.scale = 1 + h2 * h2 * 0.3;
 				visual.jitterX = 0;
 				visual.jitterY = 0;
 				visual.shadowOpacity = 0.56;
 				visual.shadowScale = visual.scale;
 			}
 
-			tntSparkAccum += dt;
-			while (tntSparkAccum >= 0.045) {
-				tntSparkAccum -= 0.045;
-				spawnFuseSmoke(fxW, fxH);
+			// Exact vanilla 20 TPS fuse smoke: 1 dark SMOKE particle every 50ms from top fuse cavity
+			fuseTickAccum += dt;
+			while (fuseTickAccum >= MC_TICK_SEC) {
+				fuseTickAccum -= MC_TICK_SEC;
+				spawnFuseSmoke();
 			}
 
 			if (tntElapsed >= TNT_PRIME_DURATION) {
@@ -793,11 +800,28 @@ export function createTntFxController(): TntFxController {
 			visualDirty = true;
 		} else if (visual.phase === "exploding") {
 			tntElapsed += dt;
+
+			// Step vanilla 8-tick `HugeExplosionSeedParticle` emitter at 20 TPS (50ms per tick)
+			if (emitterActive) {
+				emitterTickAccum += dt;
+				while (
+					emitterTickAccum >= MC_TICK_SEC &&
+					emitterTick < EMITTER_TOTAL_TICKS
+				) {
+					emitterTickAccum -= MC_TICK_SEC;
+					emitHugeExplosionTick(emitterTick, fxW, fxH, isMobile);
+					emitterTick++;
+				}
+				if (emitterTick >= EMITTER_TOTAL_TICKS) {
+					emitterActive = false;
+				}
+			}
+
 			if (visual.blastFlashAlpha > 0) {
-				visual.blastFlashAlpha = Math.max(0, visual.blastFlashAlpha - dt * 4.5);
+				visual.blastFlashAlpha = Math.max(0, visual.blastFlashAlpha - dt * 5.8);
 				visualDirty = true;
 			}
-			if (tntElapsed > 1.25 && mcParticles.length === 0) {
+			if (!emitterActive && tntElapsed > 0.6 && mcParticles.length === 0) {
 				visual.phase = "idle";
 				visual.blastFlashAlpha = 0;
 				visualDirty = true;
@@ -806,14 +830,14 @@ export function createTntFxController(): TntFxController {
 
 		if (blastShakeActive) {
 			blastShakeElapsed += dt;
-			const decay = Math.exp(-blastShakeElapsed * 8.5);
-			const amp = 13 * decay;
-			if (amp < 0.25 || blastShakeElapsed > 0.45) {
+			const decay = Math.exp(-blastShakeElapsed * 10.5);
+			const amp = 11 * decay;
+			if (amp < 0.25 || blastShakeElapsed > 0.36) {
 				blastShakeActive = false;
 				if (skyLayerEl) skyLayerEl.style.transform = "";
 			} else if (skyLayerEl) {
-				const sx = Math.sin(blastShakeElapsed * 74) * amp;
-				const sy = Math.cos(blastShakeElapsed * 61 + 0.9) * amp * 0.85;
+				const sx = Math.sin(blastShakeElapsed * 82) * amp;
+				const sy = Math.cos(blastShakeElapsed * 68 + 0.9) * amp * 0.85;
 				skyLayerEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
 			}
 		}
@@ -833,7 +857,7 @@ export function createTntFxController(): TntFxController {
 	}
 
 	function dispose(): void {
-		cancelSpritePrebuild();
+		sprites.cancelPrebuild();
 		stopActiveFuseAudio();
 		if (tntAudioCtx) {
 			void tntAudioCtx.close();
@@ -843,10 +867,10 @@ export function createTntFxController(): TntFxController {
 
 	return {
 		visual,
-		hasParticles: () => mcParticles.length > 0,
-		ensurePuffSprites,
-		scheduleSpritePrebuild,
-		cancelSpritePrebuild,
+		hasParticles: () => mcParticles.length > 0 || emitterActive,
+		ensurePuffSprites: sprites.ensureGenericSprites,
+		scheduleSpritePrebuild: sprites.schedulePrebuild,
+		cancelSpritePrebuild: sprites.cancelPrebuild,
 		preloadMcTntAudio,
 		startPriming,
 		triggerExplosion,
