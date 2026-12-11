@@ -2,6 +2,7 @@
 import { getEntry, render } from "astro:content";
 import Markdown from "@components/common/Markdown.astro";
 import FriendsStarfield from "@/components/friends/FriendsStarfield.svelte";
+import { WARP_STREAKS } from "@/components/friends/types";
 import Navbar from "@/components/layout/Navbar.astro";
 import { friendsPageConfig, getEnabledFriends, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
@@ -101,14 +102,49 @@ const friendOrigins = Array.from(
 				left: 50%;
 				top: 50%;
 				width: var(--streak-len, 80px);
-				height: 2px;
+				height: var(--streak-thick, 2px);
 				border-radius: 9999px;
 				background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 100%);
 				transform-origin: left center;
-				transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-edge, 42vmax)) scaleX(1.55);
-				opacity: 0.78;
+				opacity: 0;
+				will-change: transform, opacity;
+				animation: twr-converge var(--streak-dur-in, 620ms) cubic-bezier(0.16, 0.78, 0.32, 1) var(--streak-delay-in, 0ms) infinite;
+			}
+			@keyframes twr-converge {
+				0% {
+					opacity: 0;
+					transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-shoot, 58vmax)) scaleX(2.1);
+				}
+				18% {
+					opacity: 0.9;
+				}
+				72% {
+					opacity: 0.78;
+				}
+				100% {
+					opacity: 0;
+					transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-offset, 44px)) scaleX(0.18);
+				}
+			}
+			#tea-warp-return-veil .twr-flash {
+				position: absolute;
+				inset: 0;
+				z-index: 4;
+				pointer-events: none;
+				background: radial-gradient(circle at 50% 50%, #ffffff 0%, rgba(255, 255, 255, 0.92) 100%);
+				animation: twr-return-flash 0.22s ease-out forwards;
+			}
+			@keyframes twr-return-flash {
+				from {
+					opacity: 0.62;
+				}
+				to {
+					opacity: 0;
+				}
 			}
 			#tea-warp-return-veil .twr-core {
+				position: relative;
+				z-index: 2;
 				display: flex;
 				flex-direction: column;
 				align-items: center;
@@ -133,10 +169,28 @@ const friendOrigins = Array.from(
 			#tea-warp-return-veil .twr-orbit-outer {
 				inset: -10px;
 				border-style: dashed;
+				animation: twr-spin 10s linear infinite;
 			}
 			#tea-warp-return-veil .twr-orbit-inner {
 				inset: -3px;
 				border-color: rgba(255, 255, 255, 0.55);
+				animation: twr-pulse 1.8s ease-in-out infinite;
+			}
+			@keyframes twr-spin {
+				to {
+					transform: rotate(360deg);
+				}
+			}
+			@keyframes twr-pulse {
+				0%,
+				100% {
+					transform: scale(1);
+					opacity: 0.55;
+				}
+				50% {
+					transform: scale(1.08);
+					opacity: 0.95;
+				}
 			}
 			#tea-warp-return-veil .twr-avatar {
 				width: 4.5rem;
@@ -188,6 +242,18 @@ const friendOrigins = Array.from(
 				border-radius: 9999px;
 				background: #ffffff;
 				box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+				animation: twr-dot-blink 1.1s ease-in-out infinite;
+			}
+			@keyframes twr-dot-blink {
+				0%,
+				100% {
+					opacity: 0.35;
+					transform: scale(0.8);
+				}
+				50% {
+					opacity: 1;
+					transform: scale(1.15);
+				}
 			}
 		</style>
 		<script is:inline>
@@ -195,7 +261,7 @@ const friendOrigins = Array.from(
 				try {
 					if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 					const nav = performance.getEntriesByType("navigation")[0];
-					if (nav && nav.type !== "back_forward") return;
+					if (nav && nav.type === "reload") return;
 					const raw = sessionStorage.getItem("tea_friend_warp_return");
 					if (!raw) return;
 					const data = JSON.parse(raw);
@@ -204,6 +270,7 @@ const friendOrigins = Array.from(
 						return;
 					}
 					window.__teaWarpReturnSeed = data;
+					window.__teaWarpReturnStartTime = performance.now();
 					const root = document.documentElement;
 					if (data.accent) {
 						root.style.setProperty("--tea-warp-return-accent", String(data.accent));
@@ -223,20 +290,12 @@ const friendOrigins = Array.from(
 	<!-- Instant 0ms Return Veil (hydrated synchronously before Svelte mounts) -->
 	<div id="tea-warp-return-veil" aria-hidden="true">
 		<div class="twr-streaks">
-			{Array.from({ length: 36 }, (_, i) => {
-				const angle = i * 10 + (i % 2 === 0 ? 2 : -2);
-				const rad = (angle * Math.PI) / 180;
-				const cos = Math.max(0.08, Math.abs(Math.cos(rad)));
-				const sin = Math.max(0.08, Math.abs(Math.sin(rad)));
-				const len = 64 + (i % 4) * 26;
-				const edgeDist = `calc(min(${(48 / cos).toFixed(2)}vw, ${(48 / sin).toFixed(2)}vh) - ${52 + (i % 3) * 18}px)`;
-				return (
-					<span
-						class="twr-streak"
-						style={`--streak-angle: ${angle}deg; --streak-len: ${len}px; --streak-edge: ${edgeDist};`}
-					/>
-				);
-			})}
+			{WARP_STREAKS.map((streak) => (
+				<span
+					class="twr-streak"
+					style={`--streak-angle: ${streak.angle}deg; --streak-len: ${streak.len}px; --streak-thick: ${streak.thickness}px; --streak-offset: ${streak.offset}px; --streak-shoot: ${streak.shootDist}; --streak-dur-in: ${streak.durationIn}ms; --streak-delay-in: ${streak.delayIn}ms;`}
+				/>
+			))}
 		</div>
 		<div class="twr-core">
 			<div class="twr-avatar-wrap">
@@ -252,6 +311,7 @@ const friendOrigins = Array.from(
 				<span data-twr-status></span>
 			</div>
 		</div>
+		<div class="twr-flash"></div>
 	</div>
 	<script is:inline>
 		(() => {

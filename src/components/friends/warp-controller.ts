@@ -49,10 +49,13 @@ export function createWarpController(deps: WarpControllerDeps): WarpController {
 		accent: string;
 		originX: number;
 		originY: number;
+		syncOffsetMs?: number;
 	}): void {
 		if (deps.getPrefersReducedMotion()) {
 			clearPending();
 			deps.setPortal(null);
+			document.documentElement.removeAttribute("data-tea-warp-returning");
+			document.getElementById("tea-warp-return-veil")?.remove();
 			return;
 		}
 		clearPending();
@@ -62,6 +65,7 @@ export function createWarpController(deps: WarpControllerDeps): WarpController {
 		const oy = Math.min(vh, Math.max(0, source.originY));
 		const maxRadius =
 			Math.hypot(Math.max(ox, vw - ox), Math.max(oy, vh - oy)) + 40;
+		const elapsedMs = Math.max(0, Math.round(source.syncOffsetMs ?? 0));
 
 		deps.setPortal({
 			friend: source.friend,
@@ -71,9 +75,10 @@ export function createWarpController(deps: WarpControllerDeps): WarpController {
 			originX: ox,
 			originY: oy,
 			maxRadius,
-			phase: "returning",
+			phase: "returning-converge",
 			statusText: `已从 ${source.friend.title} 返航 · 欢迎回到茶馆`,
 			probeDone: true,
+			syncOffsetMs: elapsedMs,
 		});
 
 		requestAnimationFrame(() => {
@@ -81,14 +86,7 @@ export function createWarpController(deps: WarpControllerDeps): WarpController {
 			document.getElementById("tea-warp-return-veil")?.remove();
 		});
 
-		warpTimers.push(
-			window.setTimeout(() => {
-				const cur = deps.getPortal();
-				if (cur && cur.phase === "returning") {
-					deps.setPortal({ ...cur, phase: "returning-converge" });
-				}
-			}, 280),
-		);
+		const closeDelay = Math.max(260, 860 - elapsedMs);
 
 		warpTimers.push(
 			window.setTimeout(() => {
@@ -114,7 +112,7 @@ export function createWarpController(deps: WarpControllerDeps): WarpController {
 						phase: "returning-close",
 					});
 				}
-			}, 980),
+			}, closeDelay),
 		);
 
 		warpTimers.push(
@@ -123,17 +121,13 @@ export function createWarpController(deps: WarpControllerDeps): WarpController {
 				if (cur && isReturningPhase(cur.phase)) {
 					deps.setPortal(null);
 				}
-			}, 1620),
+			}, closeDelay + 640),
 		);
 	}
 
 	function launchWarp(): void {
 		const portal = deps.getPortal();
-		if (
-			!portal ||
-			portal.phase === "warping" ||
-			portal.phase === "canceling"
-		) {
+		if (!portal || portal.phase === "warping" || portal.phase === "canceling") {
 			return;
 		}
 		clearPending();
@@ -221,11 +215,7 @@ export function createWarpController(deps: WarpControllerDeps): WarpController {
 
 		const maybeLaunch = () => {
 			const cur = deps.getPortal();
-			if (
-				!cur ||
-				cur.phase === "canceling" ||
-				cur.phase === "warping"
-			) {
+			if (!cur || cur.phase === "canceling" || cur.phase === "warping") {
 				return;
 			}
 			if (minHoldDone && probeSettled) {
@@ -309,11 +299,19 @@ export function createWarpController(deps: WarpControllerDeps): WarpController {
 	}
 
 	function checkBackForwardReturn(): void {
-		const navEntry = performance.getEntriesByType(
-			"navigation",
-		)[0] as PerformanceNavigationTiming | undefined;
+		const navEntry = performance.getEntriesByType("navigation")[0] as
+			| PerformanceNavigationTiming
+			| undefined;
 		const pendingReturn = consumeWarpReturnPayload();
-		if (!pendingReturn || navEntry?.type !== "back_forward") return;
+		if (!pendingReturn || navEntry?.type === "reload") return;
+
+		const win = window as Window & { __teaWarpReturnStartTime?: number };
+		const startTime = win.__teaWarpReturnStartTime;
+		delete win.__teaWarpReturnStartTime;
+		const syncOffsetMs =
+			typeof startTime === "number"
+				? Math.max(0, Math.round(performance.now() - startTime))
+				: 0;
 
 		const friends = deps.getFriends();
 		const targetHref = resolveHref(pendingReturn.siteurl);
@@ -338,6 +336,7 @@ export function createWarpController(deps: WarpControllerDeps): WarpController {
 			accent: pendingReturn.accent,
 			originX: pendingReturn.originX ?? vw / 2,
 			originY: pendingReturn.originY ?? vh / 2,
+			syncOffsetMs,
 		});
 	}
 

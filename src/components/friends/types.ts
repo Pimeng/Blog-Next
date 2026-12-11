@@ -123,6 +123,7 @@ export interface WarpPortalState {
 	phase: WarpPhase;
 	statusText: string;
 	probeDone: boolean;
+	syncOffsetMs?: number;
 }
 
 export interface WarpReturnPayload {
@@ -138,8 +139,12 @@ export interface WarpReturnPayload {
 
 export interface WarpStreak {
 	angle: number;
-	delay: number;
+	delayOut: number;
+	durationOut: number;
+	delayIn: number;
+	durationIn: number;
 	len: number;
+	thickness: number;
 	offset: number;
 	edgeDist: string;
 	shootDist: string;
@@ -244,19 +249,33 @@ export const FALLBACK_ACCENTS: readonly AccentColor[] = [
 export const WARP_RETURN_KEY = "tea_friend_warp_return";
 export const WARP_RETURN_TTL_MS: number = 15 * 60 * 1000;
 
+const WARP_STREAK_COUNT = 64;
+const GOLDEN_RATIO_CONJUGATE = 0.61803398875;
+
 export const WARP_STREAKS: readonly WarpStreak[] = Array.from(
-	{ length: 36 },
+	{ length: WARP_STREAK_COUNT },
 	(_, i) => {
-		const angle = i * 10 + (i % 2 === 0 ? 2 : -2);
+		const jitter = ((i * 37) % 11) - 5;
+		const angle =
+			((((i * 360) / WARP_STREAK_COUNT + jitter) % 360) + 360) % 360;
 		const rad = (angle * Math.PI) / 180;
 		const cos = Math.max(0.08, Math.abs(Math.cos(rad)));
 		const sin = Math.max(0.08, Math.abs(Math.sin(rad)));
+		const layer = i % 5;
+		const durationOut = 440 + layer * 75;
+		const durationIn = 500 + layer * 80;
+		const phaseOut = (i * GOLDEN_RATIO_CONJUGATE) % 1;
+		const phaseIn = ((i + 17) * GOLDEN_RATIO_CONJUGATE) % 1;
 		return {
-			angle,
-			delay: (i % 9) * 14,
-			len: 64 + (i % 4) * 26,
-			offset: 44 + (i % 3) * 16,
-			edgeDist: `calc(min(${(48 / cos).toFixed(2)}vw, ${(48 / sin).toFixed(2)}vh) - ${52 + (i % 3) * 18}px)`,
+			angle: Number(angle.toFixed(2)),
+			delayOut: -Math.round(phaseOut * durationOut),
+			durationOut,
+			delayIn: -Math.round(phaseIn * durationIn),
+			durationIn,
+			len: 54 + (i % 5) * 22,
+			thickness: Number((1.5 + (i % 3) * 0.45).toFixed(2)),
+			offset: 36 + (i % 4) * 14,
+			edgeDist: `calc(min(${(48 / cos).toFixed(2)}vw, ${(48 / sin).toFixed(2)}vh) - ${42 + (i % 3) * 18}px)`,
 			shootDist: `calc(min(${(58 / cos).toFixed(2)}vw, ${(58 / sin).toFixed(2)}vh))`,
 		};
 	},

@@ -14,16 +14,20 @@
 	use:portalToBody
 	class="star-warp-portal"
 	class:is-expanded={warpPortal.phase === "warming" || warpPortal.phase === "warping" || warpPortal.phase === "returning" || warpPortal.phase === "returning-converge"}
+	class:is-warming={warpPortal.phase === "warming"}
 	class:is-warping={warpPortal.phase === "warping"}
 	class:is-canceling={warpPortal.phase === "canceling"}
 	class:is-returning={warpPortal.phase === "returning"}
 	class:is-returning-converge={warpPortal.phase === "returning-converge"}
 	class:is-returning-close={warpPortal.phase === "returning-close"}
+	class:is-returning-flow={isReturningPhase(warpPortal.phase)}
+	class:is-return-flash={warpPortal.phase === "returning-converge" && !(warpPortal.syncOffsetMs && warpPortal.syncOffsetMs > 0)}
 	style="
 		--warp-accent: {warpPortal.accent};
 		--warp-x: {warpPortal.originX}px;
 		--warp-y: {warpPortal.originY}px;
 		--warp-r: {warpPortal.maxRadius}px;
+		--warp-sync-offset: -{warpPortal.syncOffsetMs ?? 0}ms;
 	"
 	role="dialog"
 	aria-modal="true"
@@ -38,8 +42,12 @@
 				class="star-warp-streak"
 				style="
 					--streak-angle: {streak.angle}deg;
-					--streak-delay: {streak.delay}ms;
+					--streak-delay-out: {streak.delayOut}ms;
+					--streak-dur-out: {streak.durationOut}ms;
+					--streak-delay-in: {streak.delayIn}ms;
+					--streak-dur-in: {streak.durationIn}ms;
 					--streak-len: {streak.len}px;
+					--streak-thick: {streak.thickness}px;
 					--streak-offset: {streak.offset}px;
 					--streak-edge: {streak.edgeDist};
 					--streak-shoot: {streak.shootDist};
@@ -138,26 +146,26 @@
 			opacity 0.14s ease 0.46s;
 	}
 
-	.star-warp-portal.is-returning .star-warp-streak {
-		opacity: 0.78;
-		background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 100%);
-		transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-edge, 42vmax)) scaleX(1.55);
+	.star-warp-portal.is-returning-flow .star-warp-streaks {
+		opacity: 1;
+		transition: none;
 	}
 
-	.star-warp-portal.is-returning-converge .star-warp-streak {
-		opacity: 0.78;
+	.star-warp-portal.is-returning-flow .star-warp-streak {
 		background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 100%);
-		transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-edge, 42vmax)) scaleX(1.55);
-		animation: star-warp-converge 0.54s cubic-bezier(0.22, 1, 0.36, 1) var(--streak-delay, 0ms) forwards;
+		animation: star-warp-converge var(--streak-dur-in, 620ms) cubic-bezier(0.16, 0.78, 0.32, 1) calc(var(--streak-delay-in, 0ms) + var(--warp-sync-offset, 0ms)) infinite;
 	}
 
 	@keyframes star-warp-converge {
 		0% {
-			opacity: 0.85;
-			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-edge, 42vmax)) scaleX(1.55);
+			opacity: 0;
+			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-shoot, 58vmax)) scaleX(2.1);
 		}
-		35% {
-			opacity: 1;
+		18% {
+			opacity: 0.9;
+		}
+		72% {
+			opacity: 0.78;
 		}
 		100% {
 			opacity: 0;
@@ -179,7 +187,7 @@
 		transition: opacity 0.26s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
-	.star-warp-portal.is-returning .star-warp-flash {
+	.star-warp-portal.is-return-flash .star-warp-flash {
 		animation: star-warp-return-flash 0.22s ease-out forwards;
 	}
 
@@ -217,6 +225,21 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		opacity: 0;
+		transition: opacity 0.26s ease;
+	}
+
+	.star-warp-portal.is-warming .star-warp-streaks {
+		opacity: 0.42;
+	}
+
+	.star-warp-portal.is-warping .star-warp-streaks {
+		opacity: 1;
+	}
+
+	.star-warp-portal.is-canceling .star-warp-streaks {
+		opacity: 0;
+		transition: opacity 0.14s ease;
 	}
 
 	.star-warp-streak {
@@ -224,29 +247,34 @@
 		left: 50%;
 		top: 50%;
 		width: var(--streak-len, 80px);
-		height: 2px;
+		height: var(--streak-thick, 2px);
 		border-radius: 9999px;
-		background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.9) 100%);
+		background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.92) 100%);
 		transform-origin: left center;
 		transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-offset, 50px)) scaleX(0.2);
 		opacity: 0;
+		will-change: transform, opacity;
 	}
 
+	.star-warp-portal.is-warming .star-warp-streak,
 	.star-warp-portal.is-warping .star-warp-streak {
-		animation: star-warp-shoot 0.42s cubic-bezier(0.12, 0.85, 0.22, 1) var(--streak-delay, 0ms) forwards;
+		animation: star-warp-shoot var(--streak-dur-out, 540ms) cubic-bezier(0.55, 0.05, 0.85, 0.25) var(--streak-delay-out, 0ms) infinite;
 	}
 
 	@keyframes star-warp-shoot {
 		0% {
 			opacity: 0;
-			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-offset, 48px)) scaleX(0.25);
+			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-offset, 44px)) scaleX(0.2);
 		}
-		22% {
-			opacity: 0.95;
+		20% {
+			opacity: 0.92;
+		}
+		82% {
+			opacity: 0.85;
 		}
 		100% {
 			opacity: 0;
-			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-shoot, 56vmax)) scaleX(3.2);
+			transform: rotate(var(--streak-angle, 0deg)) translateX(var(--streak-shoot, 58vmax)) scaleX(3.0);
 		}
 	}
 
@@ -458,10 +486,27 @@
 		pointer-events: none;
 		background: radial-gradient(circle at 50% 50%, #ffffff 0%, rgba(255, 255, 255, 0.92) 100%);
 		opacity: 0;
-		transition: opacity 0.24s ease-in 0.16s;
 	}
 
 	.star-warp-portal.is-warping .star-warp-flash {
-		opacity: 1;
+		background: radial-gradient(
+			circle at 50% 50%,
+			rgba(255, 255, 255, 0.88) 0%,
+			rgba(255, 255, 255, 0.36) 40%,
+			rgba(255, 255, 255, 0) 76%
+		);
+		animation: star-warp-launch-flash 0.55s ease-out forwards;
+	}
+
+	@keyframes star-warp-launch-flash {
+		0% {
+			opacity: 0;
+		}
+		38% {
+			opacity: 0.82;
+		}
+		100% {
+			opacity: 0.26;
+		}
 	}
 </style>
