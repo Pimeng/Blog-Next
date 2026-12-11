@@ -70,7 +70,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 		]}
 	>
 		<!-- Text Content Column -->
-		<div class="tea-post-card-body min-w-0 p-4.5 sm:p-5 flex flex-col justify-between gap-2.5 relative z-10">
+		<div class="tea-post-card-body min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-2.5 relative z-10">
 			<div class="space-y-2">
 				<!-- Top Metadata Strip -->
 				<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-muted)]">
@@ -86,7 +86,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 							<a
 								href={getCategoryUrl(entry.data.category)}
 								class:list={[
-									"inline-flex items-center px-2 py-0.5 rounded-md text-[0.7rem] font-medium border transition-opacity hover:opacity-85",
+									"inline-flex items-center px-2.5 py-1 sm:px-2 sm:py-0.5 rounded-md text-[0.72rem] sm:text-[0.7rem] font-medium border transition-opacity hover:opacity-85",
 									categoryTone,
 								]}
 							>
@@ -119,10 +119,10 @@ const categoryTone = getCategoryTone(entry.data.category);
 				</div>
 
 				<!-- Title -->
-				<h2 class="tea-post-card-title text-[1.12rem] sm:text-[1.18rem] font-bold leading-snug tracking-tight text-[var(--ink)] line-clamp-2">
+				<h2 class="tea-post-card-title text-[1.1rem] sm:text-[1.18rem] font-bold leading-snug tracking-tight text-[var(--ink)] line-clamp-2">
 					<a
 						href={postUrl}
-						class="group-hover:text-[var(--accent)] transition-colors"
+						class="block py-0.5 sm:py-0 group-hover:text-[var(--accent)] transition-colors"
 					>
 						{entry.data.title}
 					</a>
@@ -146,7 +146,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 							entry.data.tags.slice(0, 3).map((tag) => (
 								<a
 									href={getTagUrl(tag)}
-									class="text-[0.7rem] px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-muted)] border border-[var(--border)] hover:border-[var(--slate-border)] hover:text-[var(--slate)] hover:bg-[var(--slate-soft)] transition-colors"
+									class="text-[0.72rem] sm:text-[0.7rem] px-2.5 py-1 sm:px-2 sm:py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--ink-muted)] border border-[var(--border)] hover:border-[var(--slate-border)] hover:text-[var(--slate)] hover:bg-[var(--slate-soft)] transition-colors"
 								>
 									#{tag}
 								</a>

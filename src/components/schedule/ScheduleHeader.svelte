@@ -10,7 +10,7 @@
 	export let prefersReducedMotion = false;
 </script>
 
-<section class="tea-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<section class="tea-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
 	<div>
 		<div class="flex items-center gap-2.5">
 			<h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--ink)]">
@@ -28,12 +28,12 @@
 	</div>
 
 	<!-- Controls -->
-	<div class="flex flex-wrap items-center gap-2">
+	<div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
 		{#if viewMode === "today" && hasCompletedToday}
 			<button
 				type="button"
 				on:click={() => (showCompletedCourses = !showCompletedCourses)}
-				class="h-8 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer"
+				class="h-9 sm:h-8 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer self-start sm:self-auto"
 				class:border-[var(--accent-vivid)]={showCompletedCourses}
 				class:bg-[var(--accent-soft)]={showCompletedCourses}
 				class:text-[var(--accent)]={showCompletedCourses}
@@ -45,7 +45,7 @@
 			</button>
 		{/if}
 
-		<div class="relative grid grid-cols-3 bg-[var(--bg-subtle)] border border-[var(--border)] rounded-xl p-1">
+		<div class="relative grid grid-cols-3 w-full sm:w-auto bg-[var(--bg-subtle)] border border-[var(--border)] rounded-xl p-1">
 			<span
 				aria-hidden="true"
 				class="absolute top-1 bottom-1 left-1 rounded-lg bg-[var(--surface)] shadow-[var(--shadow-xs)] border border-[var(--border)]"
@@ -64,7 +64,7 @@
 				type="button"
 				on:click={() => (viewMode = "today")}
 				aria-pressed={viewMode === "today"}
-				class="relative z-10 px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+				class="relative z-10 px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-semibold transition-colors cursor-pointer"
 				class:text-[var(--accent)]={viewMode === "today"}
 				class:text-[var(--ink-secondary)]={viewMode !== "today"}
 			>
@@ -74,7 +74,7 @@
 				type="button"
 				on:click={() => (viewMode = "week")}
 				aria-pressed={viewMode === "week"}
-				class="relative z-10 px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+				class="relative z-10 px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-semibold transition-colors cursor-pointer"
 				class:text-[var(--accent)]={viewMode === "week"}
 				class:text-[var(--ink-secondary)]={viewMode !== "week"}
 			>
@@ -84,7 +84,7 @@
 				type="button"
 				on:click={() => (viewMode = "full")}
 				aria-pressed={viewMode === "full"}
-				class="relative z-10 px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+				class="relative z-10 px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-semibold transition-colors cursor-pointer"
 				class:text-[var(--accent)]={viewMode === "full"}
 				class:text-[var(--ink-secondary)]={viewMode !== "full"}
 			>

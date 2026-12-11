@@ -34,9 +34,9 @@
 			</div>
 
 			<div class="divide-y divide-[var(--border)]">
-				{#each courses as { course, schedule, timeRange, isCurrent, progress, isCompleted }}
+				{#each courses as { course, schedule, startStr, endStr, isCurrent, progress, isCompleted }}
 					<div
-						class="relative px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4"
+						class="relative px-3.5 sm:px-4 py-3 flex items-center gap-3 sm:gap-4"
 						class:opacity-60={isCompleted}
 					>
 						{#if isCurrent}
@@ -46,13 +46,27 @@
 							></div>
 						{/if}
 
-						<div class="relative z-10 font-mono text-xs font-semibold text-[var(--slate)] sm:w-24 shrink-0">
-							{timeRange}
+						<!-- Left Time Rail -->
+						<div class="relative z-10 w-12 sm:w-14 shrink-0 font-mono text-right leading-tight">
+							<div class="text-xs sm:text-[0.82rem] font-bold text-[var(--slate)]">
+								{startStr}
+							</div>
+							<div class="text-[0.68rem] text-[var(--ink-muted)] mt-0.5">
+								{endStr}
+							</div>
 						</div>
 
+						<!-- Vertical Divider -->
+						<div
+							class="relative z-10 w-0.5 self-stretch rounded-full shrink-0"
+							class:bg-[var(--rose-vivid)]={isCurrent}
+							class:bg-[var(--border-strong)]={!isCurrent}
+						></div>
+
+						<!-- Right: Course + Location & Teacher -->
 						<div class="relative z-10 flex-1 min-w-0">
 							<div class="flex items-center gap-1.5 flex-wrap">
-								<span class="text-sm font-bold text-[var(--ink)]">
+								<span class="text-sm font-bold leading-snug text-[var(--ink)]">
 									{parseCourseName(course.courseName).mainName}
 								</span>
 								{#each parseCourseName(course.courseName).badges as badge}
@@ -61,13 +75,12 @@
 									</span>
 								{/each}
 							</div>
+							{#if schedule.room || schedule.teacher}
+								<p class="text-xs text-[var(--ink-muted)] mt-1 leading-snug">
+									{schedule.room}{schedule.room && schedule.teacher ? " · " : ""}{schedule.teacher}
+								</p>
+							{/if}
 						</div>
-
-						{#if schedule.room || schedule.teacher}
-							<div class="relative z-10 text-xs text-[var(--ink-muted)] sm:text-right shrink-0">
-								{schedule.room}{schedule.room && schedule.teacher ? " · " : ""}{schedule.teacher}
-							</div>
-						{/if}
 					</div>
 				{/each}
 			</div>

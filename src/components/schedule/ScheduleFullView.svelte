@@ -27,15 +27,25 @@
 			</div>
 
 			<div class="divide-y divide-[var(--border)]">
-				{#each entries as { course, schedule, timeRange }}
-					<div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-						<div class="font-mono text-xs font-semibold text-[var(--slate)] sm:w-24 shrink-0">
-							{timeRange}
+				{#each entries as { course, schedule, startStr, endStr }}
+					<div class="px-3.5 sm:px-4 py-3 flex items-center gap-3 sm:gap-4">
+						<!-- Left Time Rail -->
+						<div class="w-12 sm:w-14 shrink-0 font-mono text-right leading-tight">
+							<div class="text-xs sm:text-[0.82rem] font-bold text-[var(--slate)]">
+								{startStr}
+							</div>
+							<div class="text-[0.68rem] text-[var(--ink-muted)] mt-0.5">
+								{endStr}
+							</div>
 						</div>
 
+						<!-- Vertical Divider -->
+						<div class="w-0.5 self-stretch rounded-full bg-[var(--border-strong)] shrink-0"></div>
+
+						<!-- Right: Course + Week Range + Location & Teacher -->
 						<div class="flex-1 min-w-0">
 							<div class="flex items-center gap-1.5 flex-wrap">
-								<span class="text-sm font-bold text-[var(--ink)]">
+								<span class="text-sm font-bold leading-snug text-[var(--ink)]">
 									{parseCourseName(course.courseName).mainName}
 								</span>
 								{#each parseCourseName(course.courseName).badges as badge}
@@ -47,13 +57,12 @@
 									{formatWeekRange(schedule)}
 								</span>
 							</div>
+							{#if schedule.room || schedule.teacher}
+								<p class="text-xs text-[var(--ink-muted)] mt-1 leading-snug">
+									{schedule.room}{schedule.room && schedule.teacher ? " · " : ""}{schedule.teacher}
+								</p>
+							{/if}
 						</div>
-
-						{#if schedule.room || schedule.teacher}
-							<div class="text-xs text-[var(--ink-muted)] sm:text-right shrink-0">
-								{schedule.room}{schedule.room && schedule.teacher ? " · " : ""}{schedule.teacher}
-							</div>
-						{/if}
 					</div>
 				{/each}
 			</div>

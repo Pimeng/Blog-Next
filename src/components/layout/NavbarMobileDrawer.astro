@@ -6,28 +6,84 @@ import { url } from "@/utils/url-utils";
 
 interface Props {
 	links: NavBarLink[];
+	avatarSrc: string;
+	brandTitle: string;
 }
 
-const { links } = Astro.props;
+const { links, avatarSrc, brandTitle } = Astro.props;
 ---
 
 <div
 	id="tea-mobile-drawer"
+	transition:persist="tea-mobile-drawer"
 	data-open="false"
-	class="tea-accordion-body md:hidden border-t border-transparent data-[open=true]:border-[var(--border)] bg-[var(--surface)]"
+	aria-hidden="true"
+	class="tea-mobile-sidebar md:hidden fixed inset-0 z-[60] pointer-events-none"
 >
-	<div class="tea-accordion-inner">
-		<div class="tea-shell py-3 flex flex-col gap-1">
+	<!-- Frosted Backdrop Overlay -->
+	<div
+		id="tea-mobile-drawer-backdrop"
+		class="tea-mobile-sidebar-backdrop absolute inset-0 bg-black/30 dark:bg-black/55 backdrop-blur-md opacity-0 transition-opacity duration-280 ease-out"
+	></div>
+
+	<!-- Right Slide-Out Glass Sidebar -->
+	<aside
+		role="dialog"
+		aria-modal="true"
+		aria-label="导航菜单"
+		class="tea-mobile-sidebar-panel absolute top-0 right-0 z-10 h-[100dvh] w-[min(82vw,300px)] border-l border-[var(--border)] shadow-[var(--shadow-md)] flex flex-col"
+	>
+		<!-- Drawer Header -->
+		<div class="px-4 h-15 border-b border-[var(--border)] flex items-center justify-between gap-3 shrink-0">
+			<a
+				href={url("/")}
+				data-mobile-drawer-close
+				class="flex items-center gap-2.5 min-w-0"
+			>
+				<img
+					src={avatarSrc}
+					alt={brandTitle}
+					width="30"
+					height="30"
+					decoding="async"
+					class="w-7.5 h-7.5 rounded-full object-cover ring-1 ring-[var(--border-strong)] shrink-0"
+				/>
+				<span class="font-bold text-sm tracking-tight text-[var(--ink)] truncate">
+					{brandTitle}
+				</span>
+			</a>
+			<button
+				type="button"
+				id="tea-mobile-drawer-close"
+				aria-label="关闭菜单"
+				class="w-10 h-10 -mr-1 rounded-lg text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--bg-subtle)] flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0"
+			>
+				<svg
+					class="w-5 h-5"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M18 6L6 18M6 6l12 12" />
+				</svg>
+			</button>
+		</div>
+
+		<!-- Scrollable Nav List -->
+		<nav class="flex-1 overflow-y-auto px-3 py-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col gap-1">
 			{
 				links.map((item) => {
 					const hasChildren = item.children && item.children.length > 0;
 					if (hasChildren) {
 						return (
-							<div class="pt-1 mt-1 border-t border-[var(--border)]">
-								<div class="px-3 py-1 text-xs font-medium text-[var(--ink-muted)]">
+							<div class="pt-3 mt-2 border-t border-[var(--border)]">
+								<div class="px-3 pb-2 text-xs font-medium text-[var(--ink-muted)]">
 									{item.name}
 								</div>
-								<div class="flex flex-wrap gap-1.5 px-2 py-1">
+								<div class="flex flex-wrap gap-2 px-2">
 									{item.children?.map((child) => {
 										const resolved =
 											typeof child === "number" ? LinkPresets[child] : child;
@@ -40,6 +96,7 @@ const { links } = Astro.props;
 												rel={
 													resolved.external ? "noopener noreferrer" : undefined
 												}
+												data-mobile-drawer-close
 												class="tea-pill"
 											>
 												{resolved.icon && (
@@ -60,15 +117,57 @@ const { links } = Astro.props;
 						<a
 							href={linkHref}
 							data-nav-link={!item.external ? linkHref : undefined}
+							data-mobile-drawer-close
 							target={item.external ? "_blank" : undefined}
 							rel={item.external ? "noopener noreferrer" : undefined}
-							class="tea-nav-link px-3 py-2 rounded-lg text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] transition-colors"
+							class="tea-nav-link px-3.5 py-2.5 rounded-xl text-[0.94rem] font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]/80 transition-colors flex items-center justify-between"
 						>
-							{item.name}
+							<span>{item.name}</span>
+							<svg
+								class="w-4 h-4 opacity-40"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							>
+								<path d="M9 18l6-6-6-6" />
+							</svg>
 						</a>
 					);
 				})
 			}
-		</div>
-	</div>
+		</nav>
+	</aside>
 </div>
+
+<style>
+	.tea-mobile-sidebar-panel {
+		background-color: color-mix(in srgb, var(--surface) 84%, transparent);
+		backdrop-filter: blur(22px) saturate(1.35);
+		-webkit-backdrop-filter: blur(22px) saturate(1.35);
+		transform: translate3d(100%, 0, 0);
+		transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+		will-change: transform;
+	}
+
+	.tea-mobile-sidebar[data-open="true"] {
+		pointer-events: auto;
+	}
+
+	.tea-mobile-sidebar[data-open="true"] .tea-mobile-sidebar-backdrop {
+		opacity: 1;
+	}
+
+	.tea-mobile-sidebar[data-open="true"] .tea-mobile-sidebar-panel {
+		transform: translate3d(0, 0, 0);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tea-mobile-sidebar-backdrop,
+		.tea-mobile-sidebar-panel {
+			transition: none;
+		}
+	}
+</style>

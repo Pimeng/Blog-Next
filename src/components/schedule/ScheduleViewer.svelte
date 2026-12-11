@@ -133,7 +133,7 @@
 		<span>你好，这是皮梦的课表，请在我没课的时候找我喵</span>
 		<a
 			href="/schedule_converter/"
-			class="font-medium text-[var(--accent)] hover:underline inline-flex items-center gap-1"
+			class="font-medium text-[var(--accent)] hover:underline inline-flex items-center gap-1 py-1.5 px-2 -mr-2 rounded-lg"
 		>
 			<span>课表文件转换器</span>
 			<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

@@ -64,8 +64,8 @@ export const sponsorConfig: SponsorConfig = {
 		},
 		{
 			name: "RENaa_FD",
-			amount: "¥30",
-			date: "2026-02-15",
+			amount: "¥830",
+			date: "2026-09-24",
 		},
 	],
 };

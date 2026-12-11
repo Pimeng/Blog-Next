@@ -20,6 +20,7 @@
 	let selectedTag = "";
 	let uncategorizedOnly = false;
 	let keyword = "";
+	let mobileTagsOpen = false;
 
 	function syncFromUrl() {
 		if (typeof window === "undefined") return;
@@ -148,9 +149,9 @@
 	});
 </script>
 
-<div class="space-y-8 tea-reveal">
+<div class="space-y-6 sm:space-y-8 tea-reveal">
 	<!-- Page Header -->
-	<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[var(--border)]">
+	<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3.5 sm:gap-4 pb-4 sm:pb-5 border-b border-[var(--border)]">
 		<div>
 			<h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
 				文章归档
@@ -167,7 +168,7 @@
 				type="search"
 				bind:value={keyword}
 				placeholder="按标题或标签筛选…"
-				class="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none focus:border-[var(--accent)] transition-colors"
+				class="w-full h-10 sm:h-9 pl-9 pr-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-sm text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none focus:border-[var(--accent)] transition-colors"
 			/>
 			<svg
 				class="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -183,7 +184,7 @@
 	</div>
 
 	<!-- Filter Panel -->
-	<div class="tea-card p-5 space-y-4">
+	<div class="tea-card p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
 		<!-- Categories -->
 		<div class="space-y-2">
 			<div class="flex items-center justify-between">
@@ -192,13 +193,13 @@
 					<button
 						type="button"
 						on:click={clearFilters}
-						class="text-xs text-[var(--accent)] hover:underline cursor-pointer"
+						class="text-xs py-1 px-2 -mr-2 text-[var(--accent)] hover:underline cursor-pointer"
 					>
 						重置筛选
 					</button>
 				{/if}
 			</div>
-			<div class="flex flex-wrap gap-1.5">
+			<div class="flex flex-nowrap sm:flex-wrap gap-1.5 overflow-x-auto sm:overflow-visible tea-no-scrollbar py-0.5 sm:py-0">
 				<button
 					type="button"
 					on:click={() => {
@@ -206,7 +207,7 @@
 						uncategorizedOnly = false;
 						pushFilterUrl();
 					}}
-					class="tea-pill cursor-pointer"
+					class="tea-pill cursor-pointer shrink-0 whitespace-nowrap"
 					class:tea-pill-active={!selectedCategory && !uncategorizedOnly}
 				>
 					全部分类
@@ -215,7 +216,7 @@
 					<button
 						type="button"
 						on:click={() => selectCategory(cat)}
-						class="tea-pill cursor-pointer"
+						class="tea-pill cursor-pointer shrink-0 whitespace-nowrap"
 						class:tea-pill-active={selectedCategory === cat}
 					>
 						<span>{cat}</span>
@@ -225,16 +226,52 @@
 			</div>
 		</div>
 
-		<!-- Tags -->
+		<!-- Tags (collapsible on mobile so timeline stays above the fold) -->
 		{#if allTags.length > 0}
 			<div class="space-y-2 pt-3 border-t border-[var(--border)]">
-				<span class="text-xs font-bold text-[var(--ink-secondary)]">标签</span>
-				<div class="flex flex-wrap gap-1.5">
+				<div class="flex items-center justify-between gap-2">
+					<div class="flex items-center gap-2 min-w-0">
+						<span class="text-xs font-bold text-[var(--ink-secondary)] shrink-0">标签</span>
+						{#if selectedTag && !mobileTagsOpen}
+							<button
+								type="button"
+								on:click={() => selectTag(selectedTag)}
+								class="sm:hidden text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--accent)] text-white border border-[var(--accent)] cursor-pointer truncate"
+							>
+								#{selectedTag} ×
+							</button>
+						{/if}
+					</div>
+					<button
+						type="button"
+						on:click={() => (mobileTagsOpen = !mobileTagsOpen)}
+						aria-expanded={mobileTagsOpen}
+						class="sm:hidden inline-flex items-center gap-1 py-1 px-2 -mr-2 text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer shrink-0"
+					>
+						<span>{mobileTagsOpen ? "收起标签" : `展开全部 (${allTags.length})`}</span>
+						<svg
+							class="w-3.5 h-3.5 transition-transform duration-200"
+							class:rotate-180={mobileTagsOpen}
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+						>
+							<path d="M6 9l6 6 6-6" />
+						</svg>
+					</button>
+				</div>
+				<div
+					class="flex-wrap gap-1.5"
+					class:flex={mobileTagsOpen}
+					class:hidden={!mobileTagsOpen}
+					class:sm:flex={true}
+				>
 					{#each allTags as [tag, count]}
 						<button
 							type="button"
 							on:click={() => selectTag(tag)}
-							class="text-xs font-mono px-2.5 py-1 rounded-md border transition-colors cursor-pointer"
+							class="text-xs font-mono px-2.5 py-1.5 sm:py-1 rounded-md border transition-colors cursor-pointer"
 							class:bg-[var(--accent)]={selectedTag === tag}
 							class:text-white={selectedTag === tag}
 							class:border-[var(--accent)]={selectedTag === tag}
@@ -282,18 +319,18 @@
 						{#each posts as post}
 							<a
 								href={getPostUrlBySlug(post.id)}
-								class="group flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-5 py-3.5 hover:bg-[var(--surface-hover)] transition-colors"
+								class="group flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 px-3.5 py-3 sm:px-5 sm:py-3.5 hover:bg-[var(--surface-hover)] transition-colors"
 							>
-								<div class="flex items-baseline gap-4 min-w-0">
+								<div class="flex items-baseline gap-3 sm:gap-4 min-w-0">
 									<time class="font-mono text-xs text-[var(--ink-muted)] shrink-0">
 										{formatMonthDay(post.data.published)}
 									</time>
-									<span class="text-[0.96rem] font-semibold text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors truncate">
+									<span class="text-[0.94rem] sm:text-[0.96rem] font-semibold leading-snug text-[var(--ink)] group-hover:text-[var(--accent)] transition-colors line-clamp-2 sm:truncate">
 										{post.data.title}
 									</span>
 								</div>
 
-								<div class="flex items-center gap-2 shrink-0 pl-14 sm:pl-0">
+								<div class="flex items-center gap-2 shrink-0 pl-12 sm:pl-0">
 									{#if post.data.category}
 										<span class="text-[0.72rem] px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--ink-secondary)]">
 											{post.data.category}

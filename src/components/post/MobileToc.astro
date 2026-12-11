@@ -33,7 +33,7 @@ const { tocHeadings, minDepth } = Astro.props;
 						id="tea-mobile-toc-btn"
 						aria-expanded="false"
 						aria-controls="tea-mobile-toc-body"
-						class="tea-mobile-toc-trigger w-full px-4 py-3 text-xs font-bold text-[var(--ink)] cursor-pointer select-none flex items-center justify-between gap-3"
+						class="tea-mobile-toc-trigger w-full min-h-[44px] px-3.5 sm:px-4 py-3 text-xs font-bold text-[var(--ink)] cursor-pointer select-none flex items-center justify-between gap-3"
 					>
 						<span class="inline-flex items-center gap-2 min-w-0 flex-1">
 							<svg
@@ -94,7 +94,7 @@ const { tocHeadings, minDepth } = Astro.props;
 					</button>
 					<div id="tea-mobile-toc-body" class="tea-accordion-body" data-open="false">
 						<div class="tea-accordion-inner">
-							<div class="tea-mobile-toc-scroll px-4 pb-4 pt-3 border-t border-[var(--border)] max-h-[58vh] overflow-y-auto">
+							<div class="tea-mobile-toc-scroll px-3.5 sm:px-4 pb-5 pt-3 border-t border-[var(--border)] max-h-[58vh] overflow-y-auto">
 								<nav
 									id="tea-mobile-toc-nav"
 									aria-label="文章目录"
@@ -139,14 +139,14 @@ const { tocHeadings, minDepth } = Astro.props;
 									<div class="relative z-10 flex flex-col">
 										{tocHeadings.map((h) => {
 											const level = Math.max(0, h.depth - minDepth);
-											const padLeft = 16 + level * 12;
+											const padLeft = 20 + level * 12;
 											return (
 												<a
 													href={`#${h.slug}`}
 													data-mobile-toc-link={h.slug}
 													data-mobile-toc-level={level}
 													style={`padding-left: ${padLeft}px;`}
-													class="tea-mobile-toc-link block py-1.5 pr-1 text-[0.81rem] leading-snug text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors truncate"
+													class="tea-mobile-toc-link block py-2 pr-1 text-[0.82rem] leading-snug text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors truncate"
 													title={h.cleanText}
 												>
 													{h.cleanText}

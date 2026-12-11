@@ -247,6 +247,73 @@
 	<span class="tea-vlyrics-tab-label text-[0.7rem] font-medium tracking-widest">词</span>
 </button>
 
+<!-- Mobile Bottom Lyrics Bar (expanded) -->
+<aside
+	aria-label="底部歌词"
+	aria-hidden={!shouldDisplay || collapsed}
+	data-visible={shouldDisplay && !collapsed}
+	class="tea-mlyrics-bar md:hidden fixed left-3 right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 max-w-lg mx-auto px-3.5 py-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-md shadow-[var(--shadow-sm)] flex items-center gap-2.5 select-none"
+>
+	<EqualizerBars
+		paused={!shouldDisplay || collapsed}
+		containerClass="h-3 w-3.5 gap-[2px] shrink-0"
+	/>
+
+	<div class="flex-1 min-w-0">
+		{#if primaryCol}
+			{#key `m:${showingLyrics ? "l" : "t"}:${primaryCol}`}
+				<p class="tea-mlyrics-line tea-mlyrics-active truncate">
+					{primaryCol}
+				</p>
+			{/key}
+		{/if}
+
+		{#if secondaryCol}
+			{#key `m:${showingLyrics ? "l" : "t"}:${secondaryCol}`}
+				<p class="tea-mlyrics-line tea-mlyrics-trans truncate">
+					{secondaryCol}
+				</p>
+			{/key}
+		{/if}
+	</div>
+
+	<button
+		type="button"
+		on:click={() => setCollapsed(true)}
+		tabindex={shouldDisplay && !collapsed ? 0 : -1}
+		aria-label="收起底部歌词"
+		title="收起歌词"
+		class="w-7 h-7 rounded-full flex items-center justify-center text-[var(--ink-faint)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors cursor-pointer shrink-0"
+	>
+		<svg
+			class="w-3.5 h-3.5"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2.2"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		>
+			<path d="M6 9l6 6 6-6"></path>
+		</svg>
+	</button>
+</aside>
+
+<!-- Mobile Bottom Collapsed Pill -->
+<button
+	type="button"
+	on:click={() => setCollapsed(false)}
+	aria-label="展开底部歌词"
+	title="展开歌词"
+	aria-hidden={!shouldDisplay || !collapsed}
+	tabindex={shouldDisplay && collapsed ? 0 : -1}
+	data-visible={shouldDisplay && collapsed}
+	class="tea-mlyrics-pill md:hidden fixed left-3 bottom-[max(0.85rem,env(safe-area-inset-bottom))] z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-md shadow-[var(--shadow-sm)] text-[var(--ink-muted)] hover:text-[var(--accent)] hover:border-[var(--accent-border)] cursor-pointer"
+>
+	<span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse"></span>
+	<span class="text-xs font-medium">词</span>
+</button>
+
 <VerticalLyricsMenu
 	bind:menuEl
 	{menuOpen}
@@ -356,6 +423,46 @@
 		text-orientation: upright;
 	}
 
+	.tea-mlyrics-bar,
+	.tea-mlyrics-pill {
+		opacity: 0;
+		transform: translate3d(0, 16px, 0) scale(0.98);
+		visibility: hidden;
+		pointer-events: none;
+		transition:
+			opacity 0.24s ease,
+			transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+			visibility 0.24s ease;
+	}
+
+	.tea-mlyrics-bar[data-visible="true"],
+	.tea-mlyrics-pill[data-visible="true"] {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+		visibility: visible;
+		pointer-events: auto;
+	}
+
+	.tea-mlyrics-line {
+		margin: 0;
+	}
+
+	.tea-mlyrics-active {
+		font-size: 0.84rem;
+		line-height: 1.4;
+		font-weight: 500;
+		color: var(--ink);
+		animation: teaVertLyricIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+
+	.tea-mlyrics-trans {
+		font-size: 0.72rem;
+		line-height: 1.35;
+		color: var(--ink-muted);
+		margin-top: 0.1rem;
+		animation: teaVertTransIn 0.38s 0.04s cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+
 	@keyframes teaVertLyricIn {
 		from {
 			opacity: 0;
@@ -382,12 +489,16 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.tea-vlyrics-active,
-		.tea-vlyrics-trans {
+		.tea-vlyrics-trans,
+		.tea-mlyrics-active,
+		.tea-mlyrics-trans {
 			animation: none !important;
 		}
 
 		.tea-vlyrics-panel,
-		.tea-vlyrics-tab {
+		.tea-vlyrics-tab,
+		.tea-mlyrics-bar,
+		.tea-mlyrics-pill {
 			transition: none !important;
 		}
 	}

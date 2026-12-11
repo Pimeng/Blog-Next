@@ -52,7 +52,7 @@ const isPostPage = setOGTypeArticle || currentPath.startsWith("/posts/");
 
 	<Navbar />
 
-	<main class="flex-1 w-full py-6 md:py-8">
+	<main class="flex-1 w-full py-4 sm:py-6 md:py-8">
 		<div class="tea-shell flex items-start gap-6 2xl:gap-7">
 			<!-- Left Rail: Persisted across all page navigations ("no reload" app shell feel) -->
 			<div
@@ -93,7 +93,7 @@ const isPostPage = setOGTypeArticle || currentPath.startsWith("/posts/");
 		type="button"
 		aria-label="返回顶部"
 		title="返回顶部"
-		class="fixed bottom-16 right-6 z-40 w-10 h-10 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] shadow-[var(--shadow-sm)] flex items-center justify-center opacity-0 pointer-events-none translate-y-2 transition-all duration-200 hover:border-[var(--accent-border)] hover:text-[var(--accent)] hover:-translate-y-0.5 active:scale-95 cursor-pointer"
+		class="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 sm:bottom-16 sm:right-6 z-40 w-11 h-11 sm:w-10 sm:h-10 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] shadow-[var(--shadow-sm)] flex items-center justify-center opacity-0 pointer-events-none translate-y-2 transition-all duration-200 hover:border-[var(--accent-border)] hover:text-[var(--accent)] hover:-translate-y-0.5 active:scale-95 cursor-pointer"
 	>
 		<svg
 			class="w-4 h-4"

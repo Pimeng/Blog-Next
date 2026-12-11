@@ -6,6 +6,19 @@ interface TeaNavWindow extends Window {
 	) => void;
 }
 
+function setMobileDrawerOpen(open: boolean): void {
+	const drawer = document.getElementById("tea-mobile-drawer");
+	const mobileBtn = document.getElementById("tea-mobile-menu-btn");
+	if (drawer) {
+		drawer.dataset.open = String(open);
+		drawer.setAttribute("aria-hidden", String(!open));
+	}
+	if (mobileBtn) {
+		mobileBtn.setAttribute("aria-expanded", String(open));
+	}
+	document.documentElement.style.overflow = open ? "hidden" : "";
+}
+
 export function syncNavbarState(): void {
 	const path = window.location.pathname;
 	document
@@ -19,12 +32,7 @@ export function syncNavbarState(): void {
 			el.classList.toggle("is-active", active);
 		});
 
-	const drawer = document.getElementById("tea-mobile-drawer");
-	const mobileBtn = document.getElementById("tea-mobile-menu-btn");
-	if (drawer && mobileBtn) {
-		drawer.dataset.open = "false";
-		mobileBtn.setAttribute("aria-expanded", "false");
-	}
+	setMobileDrawerOpen(false);
 
 	const toggleBtn = document.getElementById("tea-theme-toggle");
 	if (toggleBtn) {
@@ -38,6 +46,8 @@ export function bindNavbarOnce(): void {
 	const toggleBtn = document.getElementById("tea-theme-toggle");
 	const mobileBtn = document.getElementById("tea-mobile-menu-btn");
 	const drawer = document.getElementById("tea-mobile-drawer");
+	const backdrop = document.getElementById("tea-mobile-drawer-backdrop");
+	const closeBtn = document.getElementById("tea-mobile-drawer-close");
 	const win = window as TeaNavWindow;
 
 	if (toggleBtn && !toggleBtn.dataset.bound) {
@@ -60,8 +70,24 @@ export function bindNavbarOnce(): void {
 		mobileBtn.dataset.bound = "true";
 		mobileBtn.addEventListener("click", () => {
 			const expanded = mobileBtn.getAttribute("aria-expanded") === "true";
-			mobileBtn.setAttribute("aria-expanded", String(!expanded));
-			drawer.dataset.open = String(!expanded);
+			setMobileDrawerOpen(!expanded);
+		});
+	}
+
+	if (drawer && !drawer.dataset.bound) {
+		drawer.dataset.bound = "true";
+		backdrop?.addEventListener("click", () => setMobileDrawerOpen(false));
+		closeBtn?.addEventListener("click", () => setMobileDrawerOpen(false));
+		drawer.addEventListener("click", (e) => {
+			const target = e.target as HTMLElement | null;
+			if (target?.closest("[data-mobile-drawer-close]")) {
+				setMobileDrawerOpen(false);
+			}
+		});
+		window.addEventListener("keydown", (e) => {
+			if (e.key === "Escape" && drawer.dataset.open === "true") {
+				setMobileDrawerOpen(false);
+			}
 		});
 	}
 }

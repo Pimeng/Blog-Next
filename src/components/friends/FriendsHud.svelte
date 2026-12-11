@@ -25,8 +25,8 @@
 </script>
 
 <!-- Top Floating HUD -->
-<header class="relative z-20 tea-shell pt-5 pb-3 flex flex-wrap items-start justify-between gap-4 pointer-events-none">
-	<div class="pointer-events-auto space-y-2 max-w-xl">
+<header class="star-hud-header relative z-20 tea-shell pt-4 sm:pt-5 pb-3 flex flex-wrap items-start justify-between gap-3 sm:gap-4 pointer-events-none">
+	<div class="pointer-events-auto space-y-2 max-w-xl w-full sm:w-auto min-w-0">
 		<h1 class="star-hud-title text-xl sm:text-2xl font-bold tracking-tight">
 			{title}
 		</h1>
@@ -37,11 +37,11 @@
 		{/if}
 
 		{#if allTags.length > 0}
-			<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+			<div class="flex flex-nowrap sm:flex-wrap items-center gap-1.5 pt-0.5 overflow-x-auto sm:overflow-visible tea-no-scrollbar">
 				<button
 					type="button"
 					on:click={() => onSelectTag("all")}
-					class="star-hud-pill"
+					class="star-hud-pill shrink-0 whitespace-nowrap"
 					class:is-active={selectedTag === "all"}
 				>
 					全部
@@ -50,7 +50,7 @@
 					<button
 						type="button"
 						on:click={() => onSelectTag(tag)}
-						class="star-hud-pill"
+						class="star-hud-pill shrink-0 whitespace-nowrap"
 						class:is-active={selectedTag === tag}
 					>
 						{tag}
@@ -289,6 +289,50 @@
 	.star-zoom-value:hover {
 		color: #ffffff;
 		background: rgba(255, 255, 255, 0.12);
+	}
+
+	:global(.is-mobile-cosmos) .star-hud-header {
+		background: linear-gradient(
+			to bottom,
+			rgba(11, 13, 23, 0.84) 0%,
+			rgba(11, 13, 23, 0.56) 72%,
+			transparent 100%
+		);
+		padding-bottom: 1.15rem;
+	}
+
+	:global(html:not(.dark) .is-mobile-cosmos) .star-hud-header {
+		background: linear-gradient(
+			to bottom,
+			rgba(250, 248, 245, 0.9) 0%,
+			rgba(250, 248, 245, 0.62) 72%,
+			transparent 100%
+		);
+	}
+
+	@media (max-width: 639px) {
+		.star-hud-pill {
+			padding: 0.36rem 0.82rem;
+			min-height: 2.1rem;
+			font-size: 0.78rem;
+		}
+
+		.star-hud-btn {
+			height: 2.35rem;
+			padding: 0 0.9rem;
+			font-size: 0.78rem;
+		}
+
+		.star-zoom-btn {
+			width: 2.35rem;
+			height: 2.35rem;
+		}
+
+		.star-zoom-value {
+			min-width: 3.35rem;
+			height: 2.35rem;
+			font-size: 0.76rem;
+		}
 	}
 
 	:global(.is-mobile-cosmos) .star-hud-pill,

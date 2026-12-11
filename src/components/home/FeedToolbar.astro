@@ -16,37 +16,55 @@ const { totalCount, categories } = Astro.props;
 
 <section
 	id="tea-feed-toolbar"
-	class="tea-card px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 relative z-20"
+	class="tea-card px-3 py-2.5 sm:px-4 sm:py-3 flex flex-nowrap items-center justify-between gap-2 sm:gap-2.5 relative z-20"
 >
-	<!-- Category Pills (in-place instant filter) -->
-	<div
-		id="tea-cat-filters"
-		class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1"
-	>
-		<button
-			type="button"
-			data-filter-cat=""
-			class="tea-pill tea-pill-active cursor-pointer"
+	<!-- Category Pills (always single-row with dynamic overflow scroll cues) -->
+	<div id="tea-cat-filters-wrap" class="relative flex-1 min-w-0 flex items-center">
+		<div
+			id="tea-cat-filters"
+			class="flex flex-nowrap items-center gap-1.5 min-w-0 w-full overflow-x-auto tea-no-scrollbar py-0.5 scroll-smooth"
 		>
-			全部
-			<span class="font-mono text-[0.68rem] opacity-85">
-				{totalCount}
-			</span>
-		</button>
-		{
-			categories.map((cat) => (
-				<button
-					type="button"
-					data-filter-cat={cat.name}
-					class="tea-pill cursor-pointer"
-				>
-					<span>{cat.name}</span>
-					<span class="font-mono text-[0.68rem] opacity-70">
-						{cat.count}
-					</span>
-				</button>
-			))
-		}
+			<button
+				type="button"
+				data-filter-cat=""
+				class="tea-pill tea-pill-active cursor-pointer shrink-0 whitespace-nowrap"
+			>
+				全部
+				<span class="font-mono text-[0.68rem] opacity-85">
+					{totalCount}
+				</span>
+			</button>
+			{
+				categories.map((cat) => (
+					<button
+						type="button"
+						data-filter-cat={cat.name}
+						class="tea-pill cursor-pointer shrink-0 whitespace-nowrap"
+					>
+						<span>{cat.name}</span>
+						<span class="font-mono text-[0.68rem] opacity-70">
+							{cat.count}
+						</span>
+					</button>
+				))
+			}
+		</div>
+
+		<!-- Left Overflow Fade Mask -->
+		<div
+			id="tea-cat-hint-left"
+			data-visible="false"
+			aria-hidden="true"
+			class="tea-cat-hint tea-cat-hint-left absolute inset-y-0 left-0 w-8 pointer-events-none opacity-0 transition-opacity duration-200"
+		></div>
+
+		<!-- Right Overflow Fade Mask -->
+		<div
+			id="tea-cat-hint-right"
+			data-visible="false"
+			aria-hidden="true"
+			class="tea-cat-hint tea-cat-hint-right absolute inset-y-0 right-0 w-10 pointer-events-none opacity-0 transition-opacity duration-200"
+		></div>
 	</div>
 
 	<!-- Sort Control (Latest / Oldest / Most Views / Least Views) -->
@@ -56,7 +74,7 @@ const { totalCount, categories } = Astro.props;
 			id="tea-sort-trigger"
 			aria-haspopup="menu"
 			aria-expanded="false"
-			class="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] hover:border-[var(--slate-border)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--slate)] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+			class="h-9 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] hover:border-[var(--slate-border)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--slate)] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
 		>
 			<Icon name="material-symbols:sort-rounded" class="text-sm text-[var(--slate)]" />
 			<span id="tea-sort-label">最新</span>
@@ -78,7 +96,7 @@ const { totalCount, categories } = Astro.props;
 				role="menuitemradio"
 				data-sort="latest"
 				data-label="最新"
-				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer is-active"
+				class="tea-sort-opt w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer is-active"
 			>
 				<Icon name="material-symbols:schedule-rounded" class="text-sm" />
 				<span>最新</span>
@@ -88,7 +106,7 @@ const { totalCount, categories } = Astro.props;
 				role="menuitemradio"
 				data-sort="oldest"
 				data-label="最旧"
-				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
+				class="tea-sort-opt w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
 			>
 				<Icon name="material-symbols:history-rounded" class="text-sm" />
 				<span>最旧</span>
@@ -98,7 +116,7 @@ const { totalCount, categories } = Astro.props;
 				role="menuitemradio"
 				data-sort="views"
 				data-label="最多人看"
-				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
+				class="tea-sort-opt w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
 			>
 				<Icon name="material-symbols:trending-up-rounded" class="text-sm" />
 				<span>最多人看</span>
@@ -108,7 +126,7 @@ const { totalCount, categories } = Astro.props;
 				role="menuitemradio"
 				data-sort="views-asc"
 				data-label="最少人看"
-				class="tea-sort-opt w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
+				class="tea-sort-opt w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
 			>
 				<Icon name="material-symbols:trending-down-rounded" class="text-sm" />
 				<span>最少人看</span>
@@ -118,6 +136,26 @@ const { totalCount, categories } = Astro.props;
 </section>
 
 <style>
+	.tea-cat-hint[data-visible="true"] {
+		opacity: 1;
+	}
+	.tea-cat-hint-left {
+		background: linear-gradient(
+			to right,
+			var(--surface) 18%,
+			color-mix(in srgb, var(--surface) 75%, transparent) 55%,
+			transparent 100%
+		);
+	}
+	.tea-cat-hint-right {
+		background: linear-gradient(
+			to left,
+			var(--surface) 18%,
+			color-mix(in srgb, var(--surface) 75%, transparent) 55%,
+			transparent 100%
+		);
+	}
+
 	.tea-sort-opt {
 		color: var(--ink-secondary);
 	}
@@ -130,3 +168,45 @@ const { totalCount, categories } = Astro.props;
 		color: var(--accent);
 	}
 </style>
+
+<script>
+	function initCatFilterScrollHints() {
+		const scroller = document.getElementById("tea-cat-filters");
+		const leftHint = document.getElementById("tea-cat-hint-left");
+		const rightHint = document.getElementById("tea-cat-hint-right");
+		if (!scroller || !leftHint || !rightHint) return;
+
+		const syncHints = () => {
+			const maxScroll = scroller.scrollWidth - scroller.clientWidth;
+			const hasOverflow = maxScroll > 4;
+			leftHint.dataset.visible = String(hasOverflow && scroller.scrollLeft > 4);
+			rightHint.dataset.visible = String(
+				hasOverflow && scroller.scrollLeft < maxScroll - 4,
+			);
+		};
+
+		if (scroller.dataset.scrollHintBound !== "true") {
+			scroller.dataset.scrollHintBound = "true";
+			scroller.addEventListener("scroll", syncHints, { passive: true });
+			scroller.addEventListener(
+				"wheel",
+				(e) => {
+					if (scroller.scrollWidth <= scroller.clientWidth + 4) return;
+					if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+						e.preventDefault();
+						scroller.scrollLeft += e.deltaY;
+					}
+				},
+				{ passive: false },
+			);
+
+			const ro = new ResizeObserver(syncHints);
+			ro.observe(scroller);
+		}
+
+		requestAnimationFrame(syncHints);
+	}
+
+	initCatFilterScrollHints();
+	document.addEventListener("astro:page-load", initCatFilterScrollHints);
+</script>

@@ -52,7 +52,7 @@ const avatarSrc =
 		<!-- Brand -->
 		<a
 			href={url("/")}
-			class="flex items-center gap-2.5 group shrink-0"
+			class="flex items-center gap-2.5 py-1.5 group shrink-0"
 			aria-label={siteConfig.title}
 		>
 			<img
@@ -88,7 +88,7 @@ const avatarSrc =
 				type="button"
 				aria-label="切换明暗主题"
 				title="切换亮色 / 暗色模式"
-				class="tea-theme-btn w-9 h-9 rounded-lg border border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-[transform,background-color,border-color,color] duration-150 active:scale-92 flex items-center justify-center cursor-pointer"
+				class="tea-theme-btn w-10 h-10 md:w-9 md:h-9 rounded-lg border border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-[transform,background-color,border-color,color] duration-150 active:scale-92 flex items-center justify-center cursor-pointer"
 			>
 				<svg
 					class="tea-theme-svg w-[17px] h-[17px]"
@@ -117,7 +117,7 @@ const avatarSrc =
 				type="button"
 				aria-label="打开菜单"
 				aria-expanded="false"
-				class="md:hidden w-9 h-9 rounded-lg border border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+				class="md:hidden w-10 h-10 rounded-lg border border-transparent hover:border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
 			>
 				<svg
 					class="w-5 h-5"
@@ -132,9 +132,13 @@ const avatarSrc =
 			</button>
 		</div>
 	</div>
-
-	<NavbarMobileDrawer links={links} />
 </header>
+
+<NavbarMobileDrawer
+	links={links}
+	avatarSrc={avatarSrc.startsWith("/") ? url(avatarSrc) : avatarSrc}
+	brandTitle={siteConfig.navbar.title || siteConfig.title}
+/>
 
 <style>
 	:global(.tea-nav-link.is-active) {
