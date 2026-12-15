@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import DatePicker from "@/components/common/DatePicker.svelte";
+	import { mergeModelUsage, type MergedModelUsage } from "@/utils/tokens-models";
+	import ModelUsagePopover from "./ModelUsagePopover.svelte";
 	import { getTokensProfile, type Contribution, type TokenBreakdown, type TokensProfile, type Usage } from "@/utils/tokens-usage";
 
 	const categories = [
@@ -57,7 +59,7 @@
 	const selectedDay = $derived(activityByDate.get(selectedDate));
 	const recentDays = $derived(getRecentDays(profile?.dateRange.end ?? activity[0]?.date, activityByDate));
 	const peak = $derived(Math.max(0, ...recentDays.map((day) => day.tokens)));
-	const models = $derived([...(profile?.modelUsage ?? [])].sort((a, b) => b.tokens - a.tokens));
+	const models = $derived(mergeModelUsage(profile?.modelUsage ?? []));
 	const summaryBreakdown = $derived(profile && {
 		input: profile.stats.inputTokens,
 		output: profile.stats.outputTokens,
@@ -147,12 +149,12 @@
 {/snippet}
 
 <div class="space-y-5 text-[var(--ink)]">
-	<header class="tea-card flex flex-wrap items-start justify-between gap-3 p-5 sm:p-7">
+	<header class="tea-card flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3 sm:px-7">
 		<div class="min-w-0">
 			<h1 class="text-3xl font-semibold tracking-tight">TOKENS</h1>
 			<a class="tokens-profile mt-1 inline-block text-sm" href="https://tokens.ci/u/Pimeng" target="_blank" rel="noopener noreferrer">前往 Tokens.CI 查看</a>
 		</div>
-		<div class="ml-auto flex flex-col items-end gap-2">
+		<div class="ml-auto flex flex-col items-end gap-1">
 			<fieldset class="unit-switcher">
 				<legend class="sr-only">Token 显示单位</legend>
 				{#each tokenUnits as unit (unit.id)}
@@ -287,7 +289,19 @@
 					{#each (showAllModels ? models : models.slice(0, modelLimit)) as model (model.model)}
 						<li class="model-usage">
 							<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-								<span class="min-w-0 font-medium wrap-anywhere">{model.model}</span>
+								<div class="flex min-w-0 items-center gap-2 font-medium">
+									{#if model.icon}
+										<img class="model-icon" src={model.icon} width="18" height="18" alt="" loading="lazy" decoding="async" />
+									{:else}
+										<span class="model-icon model-icon-fallback" aria-hidden="true">{model.model.slice(0, 1).toUpperCase()}</span>
+									{/if}
+									<span class="wrap-anywhere">{model.model}</span>
+									{#if model.sources.some((source) => source.model !== model.model)}
+										<ModelUsagePopover model={model.model}>
+											{@render modelSources(model)}
+										</ModelUsagePopover>
+									{/if}
+								</div>
 								<span class="ml-auto whitespace-nowrap tabular-nums">
 									<span title={number.format(model.tokens)}>{tokenNumber.format(model.tokens)} Tokens</span>
 									<span class="text-[var(--ink-muted)]"> · {dollars.format(model.cost)}</span>
@@ -342,6 +356,50 @@
 			{/each}
 		</tbody>
 	</table>
+{/snippet}
+
+{#snippet modelSources(model: MergedModelUsage)}
+	<table class="w-full table-fixed text-xs tabular-nums">
+		<caption class="mb-2 text-left font-semibold">合并明细</caption>
+		<thead class="text-[var(--ink-secondary)]">
+			<tr>
+				<th scope="col" class="w-[50%] pb-1 pr-2 text-left font-medium">原始模型 ID</th>
+				<th scope="col" class="pb-1 text-right font-medium">Tokens</th>
+				<th scope="col" class="pb-1 text-right font-medium">费用（USD）</th>
+			</tr>
+		</thead>
+		<tbody>
+			{#if model.sources[0]?.model !== model.model}
+				<tr class="tokens-divider">
+					<th scope="row" class="py-1.5 pr-2 text-left font-normal wrap-anywhere">
+						<span class="block text-[var(--amber)]">本体</span>
+						{model.model}
+					</th>
+					<td colspan="2" class="py-1.5 text-right text-[var(--ink-secondary)]">暂无独立记录</td>
+				</tr>
+			{/if}
+			{#each model.sources as source (source.model)}
+				<tr class="tokens-divider">
+					<th scope="row" class="py-1.5 pr-2 text-left font-normal wrap-anywhere">
+						{#if source.model === model.model}
+							<span class="block text-[var(--amber)]">本体</span>
+						{/if}
+						{source.model}
+					</th>
+					<td class="py-1.5 text-right wrap-anywhere">{number.format(source.tokens)}</td>
+					<td class="py-1.5 pl-2 text-right wrap-anywhere">{dollars.format(source.cost)}</td>
+				</tr>
+			{/each}
+		</tbody>
+		<tfoot class="font-semibold">
+			<tr class="tokens-divider">
+				<th scope="row" class="pt-2 text-left">合计</th>
+				<td class="pt-2 text-right wrap-anywhere">{number.format(model.tokens)}</td>
+				<td class="pt-2 pl-2 text-right wrap-anywhere">{dollars.format(model.cost)}</td>
+			</tr>
+		</tfoot>
+	</table>
+	<p class="mt-2 text-[var(--ink-secondary)]">费用按 API 返回的原始估算值相加，再显示到美分。</p>
 {/snippet}
 
 <style>
@@ -402,6 +460,27 @@
 		height: 100%;
 		border-radius: inherit;
 		background: var(--accent-vivid);
+	}
+
+	.model-icon {
+		width: 1.125rem;
+		height: 1.125rem;
+		flex: none;
+		border-radius: 0.275rem;
+		object-fit: contain;
+	}
+
+	.model-icon[src$="/zai.svg"] {
+		padding: 0.15rem;
+		background: white;
+	}
+
+	.model-icon-fallback {
+		display: grid;
+		place-items: center;
+		background: var(--bg-subtle);
+		color: var(--ink-secondary);
+		font-size: 0.7rem;
 	}
 
 	.client-chip {
