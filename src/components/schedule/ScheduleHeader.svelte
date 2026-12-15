@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SegmentedControl from "@/components/common/SegmentedControl.svelte";
 	import { DAY_NAMES, type ScheduleData } from "@/utils/schedule/types";
 
 	export let currentWeek = 1;
@@ -7,7 +8,11 @@
 	export let viewMode: "today" | "week" | "full" = "today";
 	export let showCompletedCourses = false;
 	export let hasCompletedToday = false;
-	export let prefersReducedMotion = false;
+	const scheduleViews = [
+		{ id: "today", label: "今日" },
+		{ id: "week", label: "本周" },
+		{ id: "full", label: "完整课表" },
+	] as const;
 </script>
 
 <section class="tea-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
@@ -45,51 +50,6 @@
 			</button>
 		{/if}
 
-		<div class="relative grid grid-cols-3 w-full sm:w-auto bg-[var(--bg-subtle)] border border-[var(--border)] rounded-xl p-1">
-			<span
-				aria-hidden="true"
-				class="absolute top-1 bottom-1 left-1 rounded-lg bg-[var(--surface)] shadow-[var(--shadow-xs)] border border-[var(--border)]"
-				style:width="calc((100% - 0.5rem) / 3)"
-				style:transform={viewMode === "today"
-					? "translateX(0)"
-					: viewMode === "week"
-						? "translateX(100%)"
-						: "translateX(200%)"}
-				style:transition={prefersReducedMotion
-					? "none"
-					: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)"}
-			></span>
-
-			<button
-				type="button"
-				on:click={() => (viewMode = "today")}
-				aria-pressed={viewMode === "today"}
-				class="relative z-10 px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-semibold transition-colors cursor-pointer"
-				class:text-[var(--accent)]={viewMode === "today"}
-				class:text-[var(--ink-secondary)]={viewMode !== "today"}
-			>
-				今日
-			</button>
-			<button
-				type="button"
-				on:click={() => (viewMode = "week")}
-				aria-pressed={viewMode === "week"}
-				class="relative z-10 px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-semibold transition-colors cursor-pointer"
-				class:text-[var(--accent)]={viewMode === "week"}
-				class:text-[var(--ink-secondary)]={viewMode !== "week"}
-			>
-				本周
-			</button>
-			<button
-				type="button"
-				on:click={() => (viewMode = "full")}
-				aria-pressed={viewMode === "full"}
-				class="relative z-10 px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-semibold transition-colors cursor-pointer"
-				class:text-[var(--accent)]={viewMode === "full"}
-				class:text-[var(--ink-secondary)]={viewMode !== "full"}
-			>
-				完整课表
-			</button>
-		</div>
+		<SegmentedControl class="w-full sm:w-auto" label="课表视图" options={scheduleViews} bind:value={viewMode} />
 	</div>
 </section>

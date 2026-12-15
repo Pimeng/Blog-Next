@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import DatePicker from "@/components/common/DatePicker.svelte";
-	import { mergeModelUsage, type MergedModelUsage } from "@/utils/tokens-models";
+	import SegmentedControl from "@/components/common/SegmentedControl.svelte";
+	import { formatModelName, groupModelUsage, mergeModelUsage, type MergedModelUsage } from "@/utils/tokens-models";
 	import ModelUsagePopover from "./ModelUsagePopover.svelte";
 	import { getTokensProfile, type Contribution, type TokenBreakdown, type TokensProfile, type Usage } from "@/utils/tokens-usage";
 
@@ -17,6 +18,11 @@
 		{ id: "zh-CN", label: "亿", name: "中文单位（万、亿）" },
 		{ id: "en-US", label: "B", name: "英文单位（K、M、B）" },
 		{ id: "exact", label: "详细", name: "详细（完整数值）" },
+	] as const;
+	const modelSortOptions = [
+		{ id: "tokens", label: "按 Tokens" },
+		{ id: "cost", label: "按费用" },
+		{ id: "family", label: "按模型系列" },
 	] as const;
 	// Icons from missuo/tokens, with its license alongside the files in public/.
 	const clientIcons = new Map([
@@ -42,6 +48,7 @@
 	let selectedDate = $state("");
 	let tokenUnit = $state<(typeof tokenUnits)[number]["id"]>("zh-CN");
 	let showAllModels = $state(false);
+	let modelSort = $state<(typeof modelSortOptions)[number]["id"]>("tokens");
 	let refreshing = $state(false);
 	let refreshFeedback = $state("");
 	let mounted = false;
@@ -59,7 +66,14 @@
 	const selectedDay = $derived(activityByDate.get(selectedDate));
 	const recentDays = $derived(getRecentDays(profile?.dateRange.end ?? activity[0]?.date, activityByDate));
 	const peak = $derived(Math.max(0, ...recentDays.map((day) => day.tokens)));
-	const models = $derived(mergeModelUsage(profile?.modelUsage ?? []));
+	const modelsByTokens = $derived(mergeModelUsage(profile?.modelUsage ?? []));
+	const models = $derived(modelSort === "cost"
+		? [...modelsByTokens].sort((a, b) => b.cost - a.cost)
+		: modelsByTokens);
+	const maxModelTokens = $derived(modelsByTokens[0]?.tokens || 1);
+	const modelLists = $derived(modelSort === "family"
+		? groupModelUsage(modelsByTokens)
+		: [{ name: "", models: showAllModels ? models : models.slice(0, modelLimit) }]);
 	const summaryBreakdown = $derived(profile && {
 		input: profile.stats.inputTokens,
 		output: profile.stats.outputTokens,
@@ -155,15 +169,7 @@
 			<a class="tokens-profile mt-1 inline-block text-sm" href="https://tokens.ci/u/Pimeng" target="_blank" rel="noopener noreferrer">前往 Tokens.CI 查看</a>
 		</div>
 		<div class="ml-auto flex flex-col items-end gap-1">
-			<fieldset class="unit-switcher">
-				<legend class="sr-only">Token 显示单位</legend>
-				{#each tokenUnits as unit (unit.id)}
-					<label title={unit.name}>
-						<input class="sr-only" type="radio" name="tokens-unit" value={unit.id} bind:group={tokenUnit} aria-label={unit.name} />
-						<span>{unit.label}</span>
-					</label>
-				{/each}
-			</fieldset>
+			<SegmentedControl label="Token 显示单位" options={tokenUnits} bind:value={tokenUnit} />
 			<div class="flex flex-wrap items-center justify-end gap-2 text-sm">
 				<span class="text-xs text-[var(--ink-secondary)]" role="status">{refreshFeedback}</span>
 				<button
@@ -283,37 +289,33 @@
 		</section>
 
 		<section class="tea-card p-5 sm:p-7" aria-labelledby="tokens-models">
-			<h2 id="tokens-models" class="mb-3 text-xl font-semibold">累计模型用量</h2>
+			<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+				<h2 id="tokens-models" class="text-xl font-semibold">累计模型用量</h2>
+				{#if models.length > 1}
+					<SegmentedControl class="ml-auto" label="模型排序方式" options={modelSortOptions} bind:value={modelSort} />
+				{/if}
+			</div>
 			{#if models.length}
-				<ol class="space-y-3" aria-label="模型 Token 用量排行">
-					{#each (showAllModels ? models : models.slice(0, modelLimit)) as model (model.model)}
-						<li class="model-usage">
-							<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-								<div class="flex min-w-0 items-center gap-2 font-medium">
-									{#if model.icon}
-										<img class="model-icon" src={model.icon} width="18" height="18" alt="" loading="lazy" decoding="async" />
-									{:else}
-										<span class="model-icon model-icon-fallback" aria-hidden="true">{model.model.slice(0, 1).toUpperCase()}</span>
+				<div class="space-y-5">
+					{#each modelLists as list (list.name)}
+						<div>
+							{#if list.name}
+								<h3 class="tokens-divider mb-3 flex items-center gap-2 pt-3 text-sm font-semibold">
+									{#if list.models[0]?.icon}
+										<img class="model-icon" src={list.models[0].icon} width="18" height="18" alt="" loading="lazy" decoding="async" />
 									{/if}
-									<span class="wrap-anywhere">{model.model}</span>
-									{#if model.sources.some((source) => source.model !== model.model)}
-										<ModelUsagePopover model={model.model}>
-											{@render modelSources(model)}
-										</ModelUsagePopover>
-									{/if}
-								</div>
-								<span class="ml-auto whitespace-nowrap tabular-nums">
-									<span title={number.format(model.tokens)}>{tokenNumber.format(model.tokens)} Tokens</span>
-									<span class="text-[var(--ink-muted)]"> · {dollars.format(model.cost)}</span>
-								</span>
-							</div>
-							<div class="model-track" aria-hidden="true">
-								<div style:width={`${(model.tokens / (models[0]?.tokens || 1)) * 100}%`}></div>
-							</div>
-						</li>
+									{list.name}
+								</h3>
+							{/if}
+							<ol class="space-y-3" aria-label={list.name || "累计模型用量"}>
+								{#each list.models as model (model.model)}
+									{@render modelRow(model, Boolean(list.name))}
+								{/each}
+							</ol>
+						</div>
 					{/each}
-				</ol>
-				{#if models.length > modelLimit}
+				</div>
+				{#if modelSort !== "family" && models.length > modelLimit}
 					<button class="tokens-control mt-3 text-sm" type="button" aria-expanded={showAllModels} onclick={() => (showAllModels = !showAllModels)}>
 						{showAllModels ? "收起模型" : `查看全部 ${models.length} 个模型`}
 					</button>
@@ -336,6 +338,36 @@
 		{/if}
 	{/if}
 </div>
+
+{#snippet modelRow(model: MergedModelUsage, grouped: boolean)}
+	{@const name = formatModelName(model, grouped)}
+	<li class="model-usage">
+		<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+			<div class="flex min-w-0 items-center gap-2 font-medium">
+				{#if !grouped}
+					{#if model.icon}
+						<img class="model-icon" src={model.icon} width="18" height="18" alt="" loading="lazy" decoding="async" />
+					{:else}
+						<span class="model-icon model-icon-fallback" aria-hidden="true">{model.model.slice(0, 1).toUpperCase()}</span>
+					{/if}
+				{/if}
+				<span class="wrap-anywhere" title={name === model.model ? undefined : model.model}>{name}</span>
+			</div>
+			<div class="ml-auto inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
+				<span title={number.format(model.tokens)}>{tokenNumber.format(model.tokens)} Tokens</span>
+				{#if model.sources.length > 1}
+					<ModelUsagePopover model={model.model}>
+						{@render modelSources(model)}
+					</ModelUsagePopover>
+				{/if}
+				<span class="text-[var(--ink-muted)]">· {dollars.format(model.cost)}</span>
+			</div>
+		</div>
+		<div class="model-track" aria-hidden="true">
+			<div style:width={`${(model.tokens / maxModelTokens) * 100}%`}></div>
+		</div>
+	</li>
+{/snippet}
 
 {#snippet modelTable(rows: (Usage & { model: string })[])}
 	<table class="w-full table-fixed text-sm tabular-nums">
@@ -369,15 +401,6 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#if model.sources[0]?.model !== model.model}
-				<tr class="tokens-divider">
-					<th scope="row" class="py-1.5 pr-2 text-left font-normal wrap-anywhere">
-						<span class="block text-[var(--amber)]">本体</span>
-						{model.model}
-					</th>
-					<td colspan="2" class="py-1.5 text-right text-[var(--ink-secondary)]">暂无独立记录</td>
-				</tr>
-			{/if}
 			{#each model.sources as source (source.model)}
 				<tr class="tokens-divider">
 					<th scope="row" class="py-1.5 pr-2 text-left font-normal wrap-anywhere">
@@ -412,40 +435,6 @@
 
 	.tokens-profile:hover {
 		color: var(--link-hover);
-	}
-
-	.unit-switcher {
-		display: inline-flex;
-		gap: 0.125rem;
-		padding: 0.2rem;
-		border: 1px solid var(--border);
-		border-radius: 0.65rem;
-		background: var(--bg-subtle);
-		color: var(--ink-secondary);
-	}
-
-	.unit-switcher span {
-		display: grid;
-		min-width: 2.35rem;
-		min-height: 2rem;
-		place-items: center;
-		border: 1px solid transparent;
-		border-radius: 0.45rem;
-		padding-inline: 0.4rem;
-		font-size: 0.875rem;
-		font-weight: 600;
-		cursor: pointer;
-	}
-
-	.unit-switcher input:checked + span {
-		border-color: var(--accent-border);
-		background: var(--accent-soft);
-		color: var(--ink);
-	}
-
-	.unit-switcher input:focus-visible + span {
-		outline: 2px solid var(--accent-vivid);
-		outline-offset: 1px;
 	}
 
 	.model-track {

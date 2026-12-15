@@ -23,7 +23,6 @@
 	let weekEmptyOpen = false;
 	let fullEmptyOpen = false;
 	let currentTimeMinutes = 0;
-	let prefersReducedMotion = false;
 
 	function refreshTime() {
 		if (!scheduleData) return;
@@ -47,13 +46,6 @@
 				loading = false;
 			});
 
-		const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
-		const sync = () => {
-			prefersReducedMotion = mql.matches;
-		};
-		sync();
-		mql.addEventListener("change", sync);
-		return () => mql.removeEventListener("change", sync);
 	});
 
 	onDestroy(() => {
@@ -91,7 +83,6 @@
 		bind:viewMode
 		bind:showCompletedCourses
 		hasCompletedToday={todayAll.some((c) => c.isCompleted)}
-		{prefersReducedMotion}
 	/>
 
 	{#if loading}
