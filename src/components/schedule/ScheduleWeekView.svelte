@@ -37,7 +37,6 @@
 				{#each courses as { course, schedule, startStr, endStr, isCurrent, progress, isCompleted }}
 					<div
 						class="relative px-3.5 sm:px-4 py-3 flex items-center gap-3 sm:gap-4"
-						class:opacity-60={isCompleted}
 					>
 						{#if isCurrent}
 							<div
@@ -69,6 +68,9 @@
 								<span class="text-sm font-bold leading-snug text-[var(--ink)]">
 									{parseCourseName(course.courseName).mainName}
 								</span>
+								{#if isCompleted}
+									<span class="px-2 py-0.5 rounded-full text-xs bg-[var(--bg-subtle)] text-[var(--ink-muted)]">已结束</span>
+								{/if}
 								{#each parseCourseName(course.courseName).badges as badge}
 									<span class="px-1.5 py-0.5 rounded text-[0.66rem] font-medium bg-[var(--sage-soft)] text-[var(--sage)] border border-[var(--sage-border)]">
 										{badge}

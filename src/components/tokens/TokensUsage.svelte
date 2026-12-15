@@ -15,9 +15,9 @@
 	] as const;
 	const number = new Intl.NumberFormat("zh-CN");
 	const tokenUnits = [
-		{ id: "zh-CN", label: "亿", name: "中文单位（万、亿）" },
-		{ id: "en-US", label: "B", name: "英文单位（K、M、B）" },
-		{ id: "exact", label: "详细", name: "详细（完整数值）" },
+		{ id: "zh-CN", label: "万 / 亿", name: "中文单位（万、亿）" },
+		{ id: "en-US", label: "K / M / B", name: "英文单位（K、M、B）" },
+		{ id: "exact", label: "完整数值", name: "完整数值" },
 	] as const;
 	const modelSortOptions = [
 		{ id: "tokens", label: "按 Tokens" },
@@ -70,7 +70,8 @@
 	const models = $derived(modelSort === "cost"
 		? [...modelsByTokens].sort((a, b) => b.cost - a.cost)
 		: modelsByTokens);
-	const maxModelTokens = $derived(modelsByTokens[0]?.tokens || 1);
+	const modelMetric = $derived(modelSort === "cost" ? "cost" : "tokens");
+	const modelMaximum = $derived(models[0]?.[modelMetric] || 1);
 	const modelLists = $derived(modelSort === "family"
 		? groupModelUsage(modelsByTokens)
 		: [{ name: "", models: showAllModels ? models : models.slice(0, modelLimit) }]);
@@ -163,27 +164,25 @@
 {/snippet}
 
 <div class="space-y-5 text-[var(--ink)]">
-	<header class="tea-card flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3 sm:px-7">
-		<div class="min-w-0">
-			<h1 class="text-3xl font-semibold tracking-tight">TOKENS</h1>
-			<a class="tokens-profile mt-1 inline-block text-sm" href="https://tokens.ci/u/Pimeng" target="_blank" rel="noopener noreferrer">前往 Tokens.CI 查看</a>
-		</div>
-		<div class="ml-auto flex flex-col items-end gap-1">
-			<SegmentedControl label="Token 显示单位" options={tokenUnits} bind:value={tokenUnit} />
-			<div class="flex flex-wrap items-center justify-end gap-2 text-sm">
-				<span class="text-xs text-[var(--ink-secondary)]" role="status">{refreshFeedback}</span>
-				<button
-					class="tokens-control inline-flex items-center gap-1.5 disabled:opacity-60"
-					type="button"
-					disabled={status === "loading" || refreshing}
-					onclick={() => load(true)}
-				>
-					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M3 12a9 9 0 0 1 15.4-6.4L21 8m0-5v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16m0 5v-5h5" />
-					</svg>
-					{refreshing ? "刷新中…" : "刷新"}
-				</button>
+	<header class="tea-card tea-tool-header">
+		<div class="tea-tool-bar">
+			<h1>Tokens 用量</h1>
+			<div class="tea-tool-meta">
+				<a class="tokens-profile" href="https://tokens.ci/u/Pimeng" target="_blank" rel="noopener noreferrer">前往 Tokens.CI 查看 ↗</a>
+				<span role="status">{refreshFeedback}</span>
 			</div>
+			<button
+				class="tea-tool-action disabled:opacity-60"
+				type="button"
+				disabled={status === "loading" || refreshing}
+				onclick={() => load(true)}
+			>
+				<svg class:animate-spin={refreshing} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M3 12a9 9 0 0 1 15.4-6.4L21 8m0-5v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16m0 5v-5h5" />
+				</svg>
+				{refreshing ? "刷新中" : "刷新"}
+			</button>
+			<SegmentedControl class="tea-tool-switch" label="Token 显示单位" options={tokenUnits} bind:value={tokenUnit} />
 		</div>
 	</header>
 
@@ -207,13 +206,13 @@
 					{profile.dateRange.start} 至 {profile.dateRange.end}
 				{/if}
 				{#if profile.updatedAt && Number.isFinite(Date.parse(profile.updatedAt))}
-					<span class="block">更新于 {timestamp.format(new Date(profile.updatedAt))}（北京时间）</span>
+					<span class="block">更新于 {timestamp.format(new Date(profile.updatedAt))}<span class="whitespace-nowrap">（北京时间）</span></span>
 				{/if}
 			</p>
 			<dl class="mt-5 grid grid-cols-2 gap-4 tabular-nums sm:grid-cols-3">
-				<div>
+				<div class="col-span-2 sm:col-span-1">
 					<dt class="text-sm text-[var(--ink-muted)]">总 Tokens</dt>
-					<dd class="text-base font-semibold wrap-anywhere sm:text-xl" title={number.format(profile.stats.totalTokens)}>{tokenNumber.format(profile.stats.totalTokens)}</dd>
+					<dd class="text-xl font-semibold" title={number.format(profile.stats.totalTokens)}>{tokenNumber.format(profile.stats.totalTokens)}</dd>
 				</div>
 				<div>
 					<dt class="text-sm text-[var(--ink-muted)]">估算费用（USD）</dt>
@@ -235,7 +234,7 @@
 			<h2 id="tokens-activity" class="text-xl font-semibold">每日用量</h2>
 			{#if activity.length}
 				{#if recentDays.length}
-					<p class="mt-1 text-sm text-[var(--ink-muted)]">近 30 天 · 单日峰值 {tokenNumber.format(peak)} Tokens</p>
+					<p class="mt-1 text-sm text-[var(--ink-muted)]">近 30 天 · 单日峰值 <span class="whitespace-nowrap">{tokenNumber.format(peak)} Tokens</span></p>
 					<div class="tokens-chart mt-4">
 						{#each recentDays as day (day.date)}
 							{@const height = Math.max(day.active ? 5 : 2, (day.tokens / (peak || 1)) * 100)}
@@ -257,7 +256,7 @@
 				<div class="tokens-divider mt-5 pt-5">
 					<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
 						<h3 class="font-semibold">单日明细</h3>
-						<div class="ml-auto w-60 max-w-full">
+						<div class="w-full sm:w-60">
 							<DatePicker
 								value={selectedDate}
 								min={profile.dateRange.start ?? activity.at(-1)?.date ?? selectedDate}
@@ -292,7 +291,7 @@
 			<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
 				<h2 id="tokens-models" class="text-xl font-semibold">累计模型用量</h2>
 				{#if models.length > 1}
-					<SegmentedControl class="ml-auto" label="模型排序方式" options={modelSortOptions} bind:value={modelSort} />
+					<SegmentedControl class="w-full sm:w-auto" label="模型排序方式" options={modelSortOptions} bind:value={modelSort} />
 				{/if}
 			</div>
 			{#if models.length}
@@ -353,27 +352,27 @@
 				{/if}
 				<span class="wrap-anywhere" title={name === model.model ? undefined : model.model}>{name}</span>
 			</div>
-			<div class="ml-auto inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
-				<span title={number.format(model.tokens)}>{tokenNumber.format(model.tokens)} Tokens</span>
+			<div class="ml-auto inline-flex flex-wrap items-center justify-end gap-1 tabular-nums max-[360px]:text-xs">
+				<span class="whitespace-nowrap" class:text-[var(--ink-muted)]={modelSort === "cost"} title={number.format(model.tokens)}>{tokenNumber.format(model.tokens)} Tokens</span>
 				{#if model.sources.length > 1}
 					<ModelUsagePopover model={model.model}>
 						{@render modelSources(model)}
 					</ModelUsagePopover>
 				{/if}
-				<span class="text-[var(--ink-muted)]">· {dollars.format(model.cost)}</span>
+				<span class="whitespace-nowrap" class:text-[var(--ink-muted)]={modelSort !== "cost"}>· {dollars.format(model.cost)}</span>
 			</div>
 		</div>
 		<div class="model-track" aria-hidden="true">
-			<div style:width={`${(model.tokens / maxModelTokens) * 100}%`}></div>
+			<div style:width={`${(model[modelMetric] / modelMaximum) * 100}%`}></div>
 		</div>
 	</li>
 {/snippet}
 
 {#snippet modelTable(rows: (Usage & { model: string })[])}
-	<table class="w-full table-fixed text-sm tabular-nums">
+	<table class="usage-table w-full text-sm tabular-nums">
 		<thead class="text-[var(--ink-muted)]">
 			<tr>
-				<th scope="col" class="w-1/2 pb-2 text-left font-medium">模型</th>
+				<th scope="col" class="pb-2 text-left font-medium">模型</th>
 				<th scope="col" class="pb-2 text-right font-medium">Tokens</th>
 				<th scope="col" class="pb-2 text-right font-medium">费用</th>
 			</tr>
@@ -381,9 +380,9 @@
 		<tbody>
 			{#each rows as row (row.model)}
 				<tr class="tokens-divider">
-					<th scope="row" class="break-all py-2 pr-2 text-left font-medium">{row.model}</th>
-					<td class="py-2 text-right wrap-anywhere" title={number.format(row.tokens)}>{tokenNumber.format(row.tokens)}</td>
-					<td class="break-all py-2 pl-2 text-right">{dollars.format(row.cost)}</td>
+					<th scope="row" class="wrap-anywhere py-2 pr-2 text-left font-medium">{row.model}</th>
+					<td class="py-2 text-right" title={number.format(row.tokens)}>{tokenNumber.format(row.tokens)}</td>
+					<td class="py-2 pl-2 text-right">{dollars.format(row.cost)}</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -391,11 +390,11 @@
 {/snippet}
 
 {#snippet modelSources(model: MergedModelUsage)}
-	<table class="w-full table-fixed text-xs tabular-nums">
+	<table class="usage-table w-full text-xs tabular-nums">
 		<caption class="mb-2 text-left font-semibold">合并明细</caption>
 		<thead class="text-[var(--ink-secondary)]">
 			<tr>
-				<th scope="col" class="w-[50%] pb-1 pr-2 text-left font-medium">原始模型 ID</th>
+				<th scope="col" class="pb-1 pr-2 text-left font-medium">原始模型 ID</th>
 				<th scope="col" class="pb-1 text-right font-medium">Tokens</th>
 				<th scope="col" class="pb-1 text-right font-medium">费用（USD）</th>
 			</tr>
@@ -409,16 +408,16 @@
 						{/if}
 						{source.model}
 					</th>
-					<td class="py-1.5 text-right wrap-anywhere">{number.format(source.tokens)}</td>
-					<td class="py-1.5 pl-2 text-right wrap-anywhere">{dollars.format(source.cost)}</td>
+					<td class="py-1.5 text-right">{number.format(source.tokens)}</td>
+					<td class="py-1.5 pl-2 text-right">{dollars.format(source.cost)}</td>
 				</tr>
 			{/each}
 		</tbody>
 		<tfoot class="font-semibold">
 			<tr class="tokens-divider">
 				<th scope="row" class="pt-2 text-left">合计</th>
-				<td class="pt-2 text-right wrap-anywhere">{number.format(model.tokens)}</td>
-				<td class="pt-2 pl-2 text-right wrap-anywhere">{dollars.format(model.cost)}</td>
+				<td class="pt-2 text-right">{number.format(model.tokens)}</td>
+				<td class="pt-2 pl-2 text-right">{dollars.format(model.cost)}</td>
 			</tr>
 		</tfoot>
 	</table>
@@ -426,6 +425,20 @@
 {/snippet}
 
 <style>
+	.usage-table td {
+		white-space: nowrap;
+	}
+
+	.usage-table td:last-child {
+		width: 24%;
+	}
+
+	@media (max-width: 480px) {
+		.usage-table {
+			font-size: 0.75rem;
+		}
+	}
+
 	.tokens-profile {
 		color: var(--ink-secondary);
 		text-decoration: underline;
@@ -509,6 +522,7 @@
 	}
 
 	.tokens-control {
+		cursor: pointer;
 		border: 1px solid var(--border);
 		border-radius: 0.55rem;
 		padding: 0.35rem 0.6rem;

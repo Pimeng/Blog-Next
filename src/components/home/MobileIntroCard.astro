@@ -1,14 +1,14 @@
 ---
 import { Icon } from "astro-icon/components";
 import ScheduleStatus from "@/components/schedule/ScheduleStatus.svelte";
-import { profileConfig, siteConfig } from "@/config";
+import { profileConfig } from "@/config";
 import { url } from "@/utils/url-utils";
 ---
 
 <!-- Compact Mobile-Only Intro + Schedule -->
 <div class="lg:hidden space-y-3 tea-reveal">
-	<section class="tea-card p-3.5 sm:p-4 flex items-center justify-between gap-3">
-		<div class="flex items-center gap-3 min-w-0">
+	<section class="tea-card p-3 sm:p-4 flex items-center justify-between gap-2 sm:gap-3">
+		<div class="flex items-center gap-2 sm:gap-3 min-w-0">
 			<img
 				src={
 					profileConfig.avatar?.startsWith("/")
@@ -23,14 +23,14 @@ import { url } from "@/utils/url-utils";
 			/>
 			<div class="min-w-0">
 				<div class="font-bold text-sm text-[var(--ink)] truncate">
-					{siteConfig.title}
+					{profileConfig.name}
 				</div>
 				<p class="text-xs text-[var(--ink-muted)] truncate">
 					{profileConfig.bio}
 				</p>
 			</div>
 		</div>
-		<div class="flex items-center gap-1.5 shrink-0">
+		<div class="flex items-center min-[360px]:gap-1.5 shrink-0">
 			{
 				profileConfig.links.slice(0, 3).map((link) => {
 					const isExternal =

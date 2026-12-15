@@ -30,6 +30,7 @@ export function initHomeFeed(): void {
 		stream.querySelectorAll<HTMLElement>("[data-post-card]"),
 	);
 	let activeCategory = "";
+	let activeSort: SortMode = "latest";
 	let visibleLimit = BATCH_SIZE;
 	const viewsCache = new Map<string, number>();
 
@@ -39,7 +40,7 @@ export function initHomeFeed(): void {
 		);
 	}
 
-	function applyVisibility(): void {
+	const applyVisibility = () => {
 		const matching = getMatchingCards();
 		const matchSet = new Set(matching);
 		let shown = 0;
@@ -66,20 +67,20 @@ export function initHomeFeed(): void {
 
 		if (newlyRevealed.length > 0) {
 			requestAnimationFrame(() => {
-				newlyRevealed.forEach((card) => card.classList.add("tea-card-enter"));
+				for (const card of newlyRevealed) card.classList.add("tea-card-enter");
 			});
 		}
 
 		if (matching.length === 0) {
-			statusEl!.textContent = "该分类下暂无文章";
+			statusEl.textContent = "该分类下暂无文章";
 		} else if (shown >= matching.length) {
-			statusEl!.textContent = `已全部加载 · 共 ${matching.length} 篇`;
+			statusEl.textContent = `已全部加载 · 共 ${matching.length} 篇`;
 		} else {
-			statusEl!.textContent = `下滑加载更多（${shown} / ${matching.length}）`;
+			statusEl.textContent = `下滑加载更多（${shown} / ${matching.length}）`;
 		}
 
-		window.FireflyUmamiStats?.init(stream ?? undefined);
-	}
+		window.FireflyUmamiStats?.init(stream);
+	};
 
 	async function fetchViewsForAllCards(): Promise<void> {
 		const statsApi = window.FireflyUmamiStats;
@@ -116,12 +117,15 @@ export function initHomeFeed(): void {
 		);
 	}
 
-	async function sortCards(mode: SortMode): Promise<void> {
+	const sortCards = async (mode: SortMode) => {
+		activeSort = mode;
 		if (mode === "views" || mode === "views-asc") {
-			sortLabel!.textContent = "加载中…";
+			sortLabel.textContent = "加载中…";
 			await fetchViewsForAllCards();
+			if (activeSort !== mode) return;
 		}
 
+		stream.dataset.sort = mode;
 		cards.sort((a, b) => {
 			const pinDiff =
 				Number(b.dataset.pinned || 0) - Number(a.dataset.pinned || 0);
@@ -153,12 +157,12 @@ export function initHomeFeed(): void {
 		});
 
 		const frag = document.createDocumentFragment();
-		cards.forEach((c) => frag.appendChild(c));
-		stream!.appendChild(frag);
+		frag.append(...cards);
+		stream.appendChild(frag);
 
 		visibleLimit = BATCH_SIZE;
 		applyVisibility();
-	}
+	};
 
 	catBar.addEventListener("click", (e) => {
 		const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
@@ -168,17 +172,23 @@ export function initHomeFeed(): void {
 		activeCategory = btn.dataset.filterCat || "";
 		catBar.querySelectorAll("button").forEach((b) => {
 			b.classList.toggle("tea-pill-active", b === btn);
+			b.setAttribute("aria-pressed", String(b === btn));
 		});
+		btn.scrollIntoView({ block: "nearest", inline: "center" });
 		visibleLimit = BATCH_SIZE;
 		applyVisibility();
 	});
 
 	const sortChevron = document.getElementById("tea-sort-chevron");
+	const options = Array.from(sortMenu.querySelectorAll("button"));
 	const setSortMenuOpen = (isOpen: boolean) => {
 		sortMenu.dataset.open = String(isOpen);
 		sortTrigger.setAttribute("aria-expanded", String(isOpen));
 		if (sortChevron) {
 			sortChevron.style.transform = isOpen ? "rotate(180deg)" : "";
+		}
+		if (isOpen) {
+			options.find((b) => b.dataset.sort === activeSort)?.focus();
 		}
 	};
 
@@ -188,21 +198,42 @@ export function initHomeFeed(): void {
 		setSortMenuOpen(!isOpen);
 	});
 
+	sortControl.addEventListener("keydown", (event) => {
+		if (event.key === "Escape" && sortMenu.dataset.open === "true") {
+			setSortMenuOpen(false);
+			sortTrigger.focus();
+		} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			if (sortMenu.dataset.open !== "true") {
+				setSortMenuOpen(true);
+				return;
+			}
+			const index = options.indexOf(event.target as HTMLButtonElement);
+			const delta = event.key === "ArrowDown" ? 1 : -1;
+			options[(index + delta + options.length) % options.length]?.focus();
+		}
+	});
+	sortControl.addEventListener("focusout", (event) => {
+		if (!sortControl.contains(event.relatedTarget as Node | null)) {
+			setSortMenuOpen(false);
+		}
+	});
+
 	sortMenu.addEventListener("click", async (e) => {
 		const opt = (e.target as HTMLElement).closest<HTMLButtonElement>(
 			"[data-sort]",
 		);
 		if (!opt) return;
 		const mode = (opt.dataset.sort || "latest") as SortMode;
-		const label = opt.dataset.label || "最新";
-
-		sortMenu.querySelectorAll("button").forEach((b) => {
+		options.forEach((b) => {
 			b.classList.toggle("is-active", b === opt);
+			b.setAttribute("aria-checked", String(b === opt));
 		});
 		setSortMenuOpen(false);
+		sortTrigger.focus();
 
 		await sortCards(mode);
-		sortLabel.textContent = label;
+		if (activeSort === mode) sortLabel.textContent = opt.textContent.trim();
 	});
 
 	const onOutsideClick = (e: MouseEvent) => {

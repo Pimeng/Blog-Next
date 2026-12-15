@@ -1,3 +1,5 @@
+import { keepFocusInDialog } from "./dialog-focus";
+
 interface TeaNavWindow extends Window {
 	__teaIsDark?: () => boolean;
 	__teaSetTheme?: (
@@ -10,8 +12,13 @@ function setMobileDrawerOpen(open: boolean): void {
 	const drawer = document.getElementById("tea-mobile-drawer");
 	const mobileBtn = document.getElementById("tea-mobile-menu-btn");
 	if (drawer) {
+		if (!open && drawer.dataset.open === "true") {
+			mobileBtn?.focus({ preventScroll: true });
+		}
+		drawer.inert = !open;
 		drawer.dataset.open = String(open);
 		drawer.setAttribute("aria-hidden", String(!open));
+		if (open) document.getElementById("tea-mobile-drawer-close")?.focus();
 	}
 	if (mobileBtn) {
 		mobileBtn.setAttribute("aria-expanded", String(open));
@@ -30,6 +37,8 @@ export function syncNavbarState(): void {
 					? path === "/" || /^\/\d+\/?$/.test(path)
 					: path.startsWith(href);
 			el.classList.toggle("is-active", active);
+			if (active) el.setAttribute("aria-current", "page");
+			else el.removeAttribute("aria-current");
 		});
 
 	setMobileDrawerOpen(false);
@@ -84,10 +93,13 @@ export function bindNavbarOnce(): void {
 				setMobileDrawerOpen(false);
 			}
 		});
-		window.addEventListener("keydown", (e) => {
-			if (e.key === "Escape" && drawer.dataset.open === "true") {
+		drawer.addEventListener("keydown", (e) => {
+			if (e.key === "Escape") setMobileDrawerOpen(false);
+			else keepFocusInDialog(drawer, e);
+		});
+		window.matchMedia("(min-width: 48rem)").addEventListener("change", (e) => {
+			if (e.matches && drawer.dataset.open === "true")
 				setMobileDrawerOpen(false);
-			}
 		});
 	}
 }

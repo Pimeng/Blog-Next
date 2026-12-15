@@ -27,7 +27,11 @@ const isHomePage = currentPath === "/" || /^\/\d+\/?$/.test(currentPath);
 
 // On non-home, non-post pages show recent posts for quick exploration
 const recentPosts =
-	!showToc && !isHomePage ? (await getSortedPostsList()).slice(0, 5) : [];
+	!showToc && !isHomePage
+		? (await getSortedPostsList())
+				.sort((a, b) => b.data.published.getTime() - a.data.published.getTime())
+				.slice(0, 5)
+		: [];
 
 const quickLinks = [
 	{
@@ -73,7 +77,10 @@ const quickLinks = [
 
 <aside
 	aria-label={showToc ? "文章目录" : "侧边工具栏"}
-	class="flex flex-col gap-4 w-full max-h-[calc(100vh-6rem)] overflow-y-auto"
+	class:list={[
+		"flex flex-col gap-4 w-full",
+		showToc && "max-h-[calc(100vh-6rem)] overflow-y-auto",
+	]}
 >
 	{
 		showToc ? (

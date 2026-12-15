@@ -67,7 +67,7 @@
 				class:bg-[var(--ink-faint)]={loading}
 			></span>
 			<span class="text-xs font-semibold text-[var(--ink-secondary)] whitespace-nowrap truncate">
-				课表 · 第{currentWeek}周 {DAY_NAMES[currentDay - 1]}
+				{scheduleData ? `课表 · 第${currentWeek}周 ${DAY_NAMES[currentDay - 1]}` : "课表"}
 			</span>
 		</div>
 		<span
@@ -85,7 +85,9 @@
 			<span class="w-3.5 h-3.5 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin"></span>
 			<span>正在读取皮梦的课表…</span>
 		</div>
-	{:else if status?.type === "current"}
+	{:else if !status}
+		<p class="text-sm text-[var(--ink-muted)]">暂时无法获取课表</p>
+	{:else if status.type === "current"}
 		<div class="space-y-2">
 			<div class="flex items-baseline justify-between gap-2">
 				<p class="text-base font-bold text-[var(--ink)] truncate">
@@ -108,7 +110,7 @@
 				></div>
 			</div>
 		</div>
-	{:else if status?.type === "upcoming"}
+	{:else if status.type === "upcoming"}
 		<div class="space-y-1">
 			<p class="text-base font-bold text-[var(--ink)] truncate">
 				{status.minutesUntil < 60
@@ -125,7 +127,7 @@
 				请在我没课的时候找我喵
 			</p>
 		</div>
-	{:else if status?.type === "no-class"}
+	{:else if status.type === "no-class"}
 		<div class="space-y-1">
 			<p class="text-base font-bold text-[var(--ink)]">今天没课，随时可抓</p>
 			<p class="text-xs text-[var(--ink-muted)]">
@@ -136,7 +138,7 @@
 		<div class="space-y-1">
 			<p class="text-base font-bold text-[var(--ink)]">今日课程已全部结束</p>
 			<p class="text-xs text-[var(--ink-muted)]">
-				今天共 {status?.totalToday ?? 0} 节课已上完，现在有空喵~
+				今天共 {status.totalToday} 节课已上完，现在有空喵~
 			</p>
 		</div>
 	{/if}

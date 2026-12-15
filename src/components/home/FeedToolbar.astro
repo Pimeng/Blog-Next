@@ -27,6 +27,7 @@ const { totalCount, categories } = Astro.props;
 			<button
 				type="button"
 				data-filter-cat=""
+				aria-pressed="true"
 				class="tea-pill tea-pill-active cursor-pointer shrink-0 whitespace-nowrap"
 			>
 				全部
@@ -39,6 +40,7 @@ const { totalCount, categories } = Astro.props;
 					<button
 						type="button"
 						data-filter-cat={cat.name}
+						aria-pressed="false"
 						class="tea-pill cursor-pointer shrink-0 whitespace-nowrap"
 					>
 						<span>{cat.name}</span>
@@ -73,11 +75,12 @@ const { totalCount, categories } = Astro.props;
 			type="button"
 			id="tea-sort-trigger"
 			aria-haspopup="menu"
+			aria-controls="tea-sort-menu"
 			aria-expanded="false"
 			class="h-9 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] hover:border-[var(--slate-border)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--slate)] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
 		>
-			<Icon name="material-symbols:sort-rounded" class="text-sm text-[var(--slate)]" />
-			<span id="tea-sort-label">最新</span>
+			<Icon name="material-symbols:sort-rounded" class="hidden sm:inline text-sm text-[var(--slate)]" />
+			<span id="tea-sort-label">最近更新</span>
 			<Icon
 				id="tea-sort-chevron"
 				name="material-symbols:keyboard-arrow-down-rounded"
@@ -88,6 +91,7 @@ const { totalCount, categories } = Astro.props;
 		<div
 			id="tea-sort-menu"
 			role="menu"
+			aria-label="文章排序"
 			data-open="false"
 			class="tea-popover absolute right-0 mt-1.5 w-36 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-md)] p-1 z-40"
 		>
@@ -95,27 +99,27 @@ const { totalCount, categories } = Astro.props;
 				type="button"
 				role="menuitemradio"
 				data-sort="latest"
-				data-label="最新"
+				aria-checked="true"
 				class="tea-sort-opt w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer is-active"
 			>
 				<Icon name="material-symbols:schedule-rounded" class="text-sm" />
-				<span>最新</span>
+				<span>最近更新</span>
 			</button>
 			<button
 				type="button"
 				role="menuitemradio"
 				data-sort="oldest"
-				data-label="最旧"
+				aria-checked="false"
 				class="tea-sort-opt w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
 			>
 				<Icon name="material-symbols:history-rounded" class="text-sm" />
-				<span>最旧</span>
+				<span>最早发布</span>
 			</button>
 			<button
 				type="button"
 				role="menuitemradio"
 				data-sort="views"
-				data-label="最多人看"
+				aria-checked="false"
 				class="tea-sort-opt w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
 			>
 				<Icon name="material-symbols:trending-up-rounded" class="text-sm" />
@@ -125,7 +129,7 @@ const { totalCount, categories } = Astro.props;
 				type="button"
 				role="menuitemradio"
 				data-sort="views-asc"
-				data-label="最少人看"
+				aria-checked="false"
 				class="tea-sort-opt w-full text-left px-3 py-2.5 sm:px-2.5 sm:py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
 			>
 				<Icon name="material-symbols:trending-down-rounded" class="text-sm" />
@@ -159,7 +163,7 @@ const { totalCount, categories } = Astro.props;
 	.tea-sort-opt {
 		color: var(--ink-secondary);
 	}
-	.tea-sort-opt:hover {
+	.tea-sort-opt:is(:hover, :focus-visible) {
 		background-color: var(--bg-subtle);
 		color: var(--ink);
 	}
@@ -193,6 +197,8 @@ const { totalCount, categories } = Astro.props;
 				(e) => {
 					if (scroller.scrollWidth <= scroller.clientWidth + 4) return;
 					if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+						const maxScroll = scroller.scrollWidth - scroller.clientWidth;
+						if (e.deltaY < 0 ? scroller.scrollLeft <= 0 : scroller.scrollLeft >= maxScroll - 1) return;
 						e.preventDefault();
 						scroller.scrollLeft += e.deltaY;
 					}

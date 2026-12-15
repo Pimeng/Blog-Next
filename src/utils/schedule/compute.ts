@@ -133,7 +133,8 @@ function buildDayCourseStatus(
 		const isToday = day === currentDay;
 		const isCurrent =
 			isToday && currentTimeMinutes >= start && currentTimeMinutes < end;
-		const isCompleted = isToday && currentTimeMinutes >= end;
+		const isCompleted =
+			day < currentDay || (isToday && currentTimeMinutes >= end);
 		const progress = isCurrent
 			? Math.min(
 					100,

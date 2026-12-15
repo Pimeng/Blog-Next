@@ -209,6 +209,7 @@
 					}}
 					class="tea-pill cursor-pointer shrink-0 whitespace-nowrap"
 					class:tea-pill-active={!selectedCategory && !uncategorizedOnly}
+					aria-pressed={!selectedCategory && !uncategorizedOnly}
 				>
 					全部分类
 				</button>
@@ -218,6 +219,7 @@
 						on:click={() => selectCategory(cat)}
 						class="tea-pill cursor-pointer shrink-0 whitespace-nowrap"
 						class:tea-pill-active={selectedCategory === cat}
+						aria-pressed={selectedCategory === cat}
 					>
 						<span>{cat}</span>
 						<span class="font-mono text-[0.68rem] opacity-75">{count}</span>
@@ -236,7 +238,7 @@
 							<button
 								type="button"
 								on:click={() => selectTag(selectedTag)}
-								class="sm:hidden text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--accent)] text-white border border-[var(--accent)] cursor-pointer truncate"
+								class="sm:hidden text-xs font-mono px-2.5 py-1 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] cursor-pointer truncate"
 							>
 								#{selectedTag} ×
 							</button>
@@ -272,9 +274,10 @@
 							type="button"
 							on:click={() => selectTag(tag)}
 							class="text-xs font-mono px-2.5 py-1.5 sm:py-1 rounded-md border transition-colors cursor-pointer"
-							class:bg-[var(--accent)]={selectedTag === tag}
-							class:text-white={selectedTag === tag}
-							class:border-[var(--accent)]={selectedTag === tag}
+							aria-pressed={selectedTag === tag}
+							class:bg-[var(--accent-soft)]={selectedTag === tag}
+							class:text-[var(--accent)]={selectedTag === tag}
+							class:border-[var(--accent-border)]={selectedTag === tag}
 							class:bg-[var(--bg-subtle)]={selectedTag !== tag}
 							class:text-[var(--ink-secondary)]={selectedTag !== tag}
 							class:border-[var(--border)]={selectedTag !== tag}

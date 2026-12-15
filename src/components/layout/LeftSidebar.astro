@@ -9,6 +9,7 @@ import {
 	getSortedPosts,
 	getTagList,
 } from "@/utils/content-utils";
+import { lastPostDate } from "@/utils/date-utils";
 import { url } from "@/utils/url-utils";
 
 const [allPosts, allCategories, allTags] = await Promise.all([
@@ -31,12 +32,11 @@ for (const post of allPosts) {
 	}
 }
 
-const latestPost = allPosts.reduce(
-	(latest, post) =>
-		!latest || post.data.published > latest.data.published ? post : latest,
-	allPosts[0],
+const lastUpdate = allPosts.reduce(
+	(latest, post) => Math.max(latest, lastPostDate(post.data).getTime()),
+	0,
 );
-const lastPostIso = latestPost ? latestPost.data.published.toISOString() : "";
+const lastPostIso = lastUpdate ? new Date(lastUpdate).toISOString() : "";
 
 const heroSubtitles = Array.isArray(
 	backgroundWallpaper.banner?.homeText?.subtitle,

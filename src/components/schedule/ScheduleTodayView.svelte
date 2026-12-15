@@ -22,8 +22,7 @@
 	<div class="tea-card divide-y divide-[var(--border)] overflow-hidden">
 		{#each todayCourses as { course, schedule, startStr, endStr, isCurrent, progress, isCompleted }}
 			<div
-				class="relative px-5 py-4 flex items-center gap-4 sm:gap-5 transition-colors"
-				class:opacity-60={isCompleted}
+				class="relative px-3 sm:px-5 py-4 flex items-center gap-2 sm:gap-5 transition-colors"
 			>
 				{#if isCurrent}
 					<div
@@ -33,8 +32,8 @@
 				{/if}
 
 				<!-- Time Rail -->
-				<div class="relative z-10 w-14 shrink-0 font-mono text-right leading-tight">
-					<div class="text-sm font-bold text-[var(--ink)]">{startStr}</div>
+				<div class="relative z-10 w-12 sm:w-14 shrink-0 font-mono text-right leading-tight">
+					<div class="text-xs sm:text-sm font-bold text-[var(--slate)]">{startStr}</div>
 					<div class="text-[0.72rem] text-[var(--ink-muted)] mt-0.5">{endStr}</div>
 				</div>
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from "svelte";
+	import { keepFocusInDialog } from "@/utils/dialog-focus";
 	import {
 		ensurePagefind,
 		fetchPostMeta,
@@ -21,7 +22,11 @@
 	let activeIdx = 0;
 	let mode: SearchMode = "meta";
 	let inputEl: HTMLInputElement;
+	let dialog: HTMLElement;
+	let previousFocus: HTMLElement | null = null;
 	let debounceTimer: ReturnType<typeof setTimeout>;
+	let searchVersion = 0;
+	let submitPending = false;
 
 	async function ensureMeta() {
 		if (metaPosts.length > 0) return;
@@ -30,6 +35,7 @@
 
 	async function openModal() {
 		if (open) return;
+		previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		open = true;
 		await tick();
 		requestAnimationFrame(() => {
@@ -42,9 +48,13 @@
 
 	function closeModal() {
 		if (!open) return;
+		clearTimeout(debounceTimer);
+		searchVersion++;
 		visible = false;
+		previousFocus?.focus({ preventScroll: true });
 		setTimeout(() => {
 			open = false;
+			loading = false;
 			query = "";
 			results = [];
 			hasSearched = false;
@@ -52,9 +62,10 @@
 		}, 180);
 	}
 
-	async function runSearch(raw: string) {
+	async function runSearch(raw: string, version: number) {
 		const q = raw.trim();
 		if (!q) {
+			loading = false;
 			results = [];
 			hasSearched = false;
 			activeIdx = 0;
@@ -67,21 +78,29 @@
 
 		try {
 			const res = await searchPosts(q, 12);
+			if (version !== searchVersion) return;
 			mode = res.mode;
 			results = res.results;
+			if (submitPending && results.length && document.activeElement === inputEl) {
+				navigateTo(results[0].url);
+				return;
+			}
 			if (mode === "meta" && metaPosts.length === 0) {
 				void ensureMeta();
 			}
 		} catch {
-			results = [];
+			if (version === searchVersion) results = [];
 		} finally {
-			loading = false;
+			if (version === searchVersion) loading = false;
 		}
 	}
 
 	function handleInput() {
 		clearTimeout(debounceTimer);
-		debounceTimer = setTimeout(() => runSearch(query), 150);
+		const version = ++searchVersion;
+		submitPending = false;
+		loading = true;
+		debounceTimer = setTimeout(() => runSearch(query, version), 150);
 	}
 
 	function navigateTo(href: string) {
@@ -98,6 +117,7 @@
 	$: displayItems = hasSearched ? results : toRecentSearchItems(metaPosts, 6);
 
 	function handleGlobalKeydown(e: KeyboardEvent) {
+		if (e.isComposing || document.getElementById("tea-mobile-drawer")?.dataset.open === "true") return;
 		const isTyping =
 			document.activeElement instanceof HTMLInputElement ||
 			document.activeElement instanceof HTMLTextAreaElement ||
@@ -122,20 +142,26 @@
 			return;
 		}
 
-		if (!open) return;
+		if (!visible) return;
 
-		if (e.key === "Escape") {
+		if (e.key === "Tab") {
+			keepFocusInDialog(dialog, e);
+		} else if (e.key === "Escape") {
 			e.preventDefault();
 			closeModal();
-		} else if (e.key === "ArrowDown") {
-			e.preventDefault();
-			if (displayItems.length > 0) {
-				activeIdx = (activeIdx + 1) % displayItems.length;
+		} else if (e.target !== inputEl) {
+			return;
+		} else if (loading) {
+			if (e.key === "Enter") {
+				e.preventDefault();
+				submitPending = true;
 			}
-		} else if (e.key === "ArrowUp") {
+		} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 			e.preventDefault();
 			if (displayItems.length > 0) {
-				activeIdx = (activeIdx - 1 + displayItems.length) % displayItems.length;
+				const delta = e.key === "ArrowDown" ? 1 : -1;
+				activeIdx = (activeIdx + delta + displayItems.length) % displayItems.length;
+				dialog.querySelectorAll("a")[activeIdx]?.scrollIntoView({ block: "nearest" });
 			}
 		} else if (e.key === "Enter" && displayItems[activeIdx]) {
 			e.preventDefault();
@@ -194,6 +220,7 @@
 	>
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<div
+			bind:this={dialog}
 			role="dialog"
 			tabindex="-1"
 			aria-modal="true"
@@ -219,15 +246,18 @@
 					type="search"
 					bind:value={query}
 					on:input={handleInput}
-					placeholder="搜索文章标题、正文、命令或标签…"
-					class="flex-1 bg-transparent text-sm sm:text-base text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:outline-none"
+					aria-label="搜索关键词"
+					placeholder="输入关键词搜索文章…"
+					class="min-w-0 flex-1 bg-transparent text-base text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none"
 				/>
 				<button
 					type="button"
 					on:click={closeModal}
-					class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-[0.68rem] text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+					aria-label="关闭搜索"
+					class="shrink-0 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
 				>
-					ESC
+					<span class="sm:hidden">取消</span>
+					<kbd class="hidden sm:inline">Esc</kbd>
 				</button>
 			</div>
 
@@ -294,7 +324,7 @@
 			</div>
 
 			<!-- Footer Keyboard Hints -->
-			<div class="px-4 py-2 border-t border-[var(--border)] bg-[var(--bg-subtle)]/60 flex items-center justify-between text-[0.7rem] text-[var(--ink-muted)]">
+			<div class="px-4 py-2 border-t border-[var(--border)] bg-[var(--bg-subtle)]/60 hidden sm:flex items-center justify-between text-[0.7rem] text-[var(--ink-muted)]">
 				<div class="flex items-center gap-3">
 					<span class="inline-flex items-center gap-1">
 						<kbd class="px-1 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] font-mono">↑↓</kbd>
@@ -305,7 +335,7 @@
 						打开
 					</span>
 				</div>
-				<span>Ctrl+K / / 随时唤起</span>
+				<span>按 <kbd>Ctrl + K</kbd> 或 <kbd>/</kbd> 搜索</span>
 			</div>
 		</div>
 	</div>

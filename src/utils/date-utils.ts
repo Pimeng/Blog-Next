@@ -1,5 +1,15 @@
 import { siteConfig } from "../config";
 
+export function lastPostDate({
+	published,
+	updated,
+}: {
+	published: Date;
+	updated?: Date;
+}): Date {
+	return updated && updated > published ? updated : published;
+}
+
 export function formatDateToYYYYMMDD(date: Date): string {
 	return date.toISOString().substring(0, 10);
 }

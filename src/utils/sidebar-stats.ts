@@ -7,6 +7,7 @@ function resolveRouteLabel(pathname: string): string {
 	if (pathname.startsWith("/friends")) return "友链";
 	if (pathname.startsWith("/schedule_converter")) return "课表转换";
 	if (pathname.startsWith("/schedule")) return "课程表";
+	if (pathname.startsWith("/tokens")) return "Tokens";
 	if (pathname.startsWith("/archive")) return "归档";
 	if (pathname.startsWith("/sponsor")) return "赞助";
 	if (pathname.startsWith("/rss")) return "RSS";

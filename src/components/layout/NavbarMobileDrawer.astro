@@ -18,6 +18,7 @@ const { links, avatarSrc, brandTitle } = Astro.props;
 	transition:persist="tea-mobile-drawer"
 	data-open="false"
 	aria-hidden="true"
+	inert
 	class="tea-mobile-sidebar md:hidden fixed inset-0 z-[60] pointer-events-none"
 >
 	<!-- Frosted Backdrop Overlay -->
@@ -42,7 +43,7 @@ const { links, avatarSrc, brandTitle } = Astro.props;
 			>
 				<img
 					src={avatarSrc}
-					alt={brandTitle}
+					alt=""
 					width="30"
 					height="30"
 					decoding="async"

@@ -373,6 +373,7 @@ a.card-github {
 	}
 
 	.gc-repo {
+		overflow-wrap: anywhere;
 		font-weight: 700;
 		color: var(--ink);
 		transition: color 0.18s ease;
@@ -452,7 +453,16 @@ a.card-github {
 	}
 
 	&.fetch-waiting {
-		opacity: 0.78;
+		.gc-infobar,
+		.gc-avatar {
+			display: none;
+		}
+
+		.gc-description {
+			margin-bottom: 0;
+			color: var(--ink-muted);
+			font-size: 0.8rem;
+		}
 	}
 }
 

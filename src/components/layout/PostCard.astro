@@ -3,7 +3,7 @@ import type { CollectionEntry } from "astro:content";
 import { render } from "astro:content";
 import UmamiStat from "@/components/analytics/UmamiStat.astro";
 import CoverImage from "@/components/common/CoverImage.astro";
-import { formatDateToYYYYMMDD } from "@/utils/date-utils";
+import { formatDateToYYYYMMDD, lastPostDate } from "@/utils/date-utils";
 import { getApiUrlList, processCoverImageSync } from "@/utils/image-utils";
 import {
 	getCategoryUrl,
@@ -26,9 +26,10 @@ const processedImage = processCoverImageSync(entry.data.image, entry.id);
 const apiUrls = getApiUrlList(entry.data.image, entry.id);
 const hasCover = Boolean(processedImage);
 const excerpt = entry.data.description || remarkPluginFrontmatter.excerpt || "";
-const dateStr = formatDateToYYYYMMDD(entry.data.published).replace(/-/g, ".");
+const dateStr = formatDateToYYYYMMDD(entry.data.published);
 const publishedTime = entry.data.published.getTime();
-const latestTime = Math.max(publishedTime, entry.data.updated?.getTime() ?? 0);
+const latest = lastPostDate(entry.data);
+const latestTime = latest.getTime();
 
 function getCategoryTone(cat?: string | null): string {
 	switch (cat) {
@@ -73,7 +74,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 		<div class="tea-post-card-body min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-2.5 relative z-10">
 			<div class="space-y-2">
 				<!-- Top Metadata Strip -->
-				<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-muted)]">
+				<div class="relative z-10 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-muted)]">
 					{
 						entry.data.pinned && (
 							<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.68rem] font-semibold bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber-border)]">
@@ -94,12 +95,14 @@ const categoryTone = getCategoryTone(entry.data.category);
 							</a>
 						)
 					}
-					<time
-						datetime={entry.data.published.toISOString()}
-						class="font-mono text-[0.75rem]"
-					>
+					<time datetime={entry.data.published.toISOString()} class:list={["font-mono", { "original-date": latestTime > publishedTime }]}>
 						{dateStr}
 					</time>
+					{latestTime > publishedTime && (
+						<time class="updated-date font-mono" datetime={latest.toISOString()} title={`发布于 ${dateStr}`}>
+							更新 {formatDateToYYYYMMDD(latest)}
+						</time>
+					)}
 					{
 						entry.data.password && (
 							<span class="text-[0.7rem] text-[var(--rose)] font-medium">
@@ -111,7 +114,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 						path={postUrl}
 						icon="material-symbols:visibility-outline-rounded"
 						suffix=" 阅读"
-						iconWrapperClass="inline-flex items-center mr-1 text-[var(--ink-faint)]"
+						iconWrapperClass="inline-flex items-center mr-1 text-[var(--ink-muted)]"
 						iconClass="text-xs"
 						textClass="font-mono text-[0.74rem] text-[var(--ink-muted)]"
 						className="ml-auto sm:ml-1"
@@ -139,7 +142,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 			</div>
 
 			<!-- Bottom Row: Tags + Subtle Read CTA -->
-			<div class="flex items-center justify-between gap-3 pt-1">
+			<div class="relative flex items-center justify-between gap-3 pt-1">
 				<div class="flex flex-wrap items-center gap-1.5 min-w-0">
 					{
 						entry.data.tags &&
@@ -158,7 +161,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 					href={postUrl}
 					tabindex="-1"
 					aria-hidden="true"
-					class="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-faint)] group-hover:text-[var(--accent)] transition-all shrink-0"
+					class="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-muted)] group-hover:text-[var(--accent)] transition-all shrink-0"
 				>
 					<span>阅读</span>
 					<svg
@@ -208,6 +211,25 @@ const categoryTone = getCategoryTone(entry.data.category);
 </article>
 
 <style>
+	.original-date,
+	:global([data-sort="oldest"]) .updated-date {
+		display: none;
+	}
+
+	:global([data-sort="oldest"]) .original-date {
+		display: inline;
+	}
+
+	.tea-post-card-title a::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+	}
+
+	.tea-post-card:focus-within {
+		border-color: var(--accent);
+	}
+
 	.tea-post-card {
 		transition:
 			border-color 0.22s ease,

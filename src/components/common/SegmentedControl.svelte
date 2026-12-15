@@ -86,11 +86,25 @@
 		text-align: center;
 		white-space: nowrap;
 		cursor: pointer;
-		transition: color 180ms ease;
+		transition: color 180ms ease, background-color 180ms ease;
 	}
 
 	input:checked + .segment-label {
-		color: var(--ink);
+		color: var(--accent);
+	}
+
+	@media (hover: hover) {
+		label:hover input:not(:checked) + .segment-label {
+			background-color: var(--surface);
+			color: var(--ink);
+		}
+	}
+
+	@media (max-width: 400px) {
+		.segment-label {
+			padding-inline: 0.25rem;
+			font-size: 0.8125rem;
+		}
 	}
 
 	input:focus-visible + .segment-label {
