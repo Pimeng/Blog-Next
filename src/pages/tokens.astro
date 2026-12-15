@@ -1,0 +1,15 @@
+---
+import TokensUsage from "@/components/tokens/TokensUsage.svelte";
+import MainGridLayout from "@/layouts/MainGridLayout.astro";
+---
+
+<script>
+	import { getTokensProfile } from "@/utils/tokens-usage";
+
+	// Start loading while the page's Svelte island hydrates.
+	void getTokensProfile().catch(() => {});
+</script>
+
+<MainGridLayout title="Tokens" description="查看 Pimeng 的 AI Token 用量、每日趋势和模型明细">
+	<TokensUsage client:load />
+</MainGridLayout>

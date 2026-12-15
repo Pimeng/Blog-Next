@@ -16,6 +16,12 @@ const getDynamicNavBarConfig = (): NavBarConfig => {
 
 		// 归档
 		LinkPreset.Archive,
+
+		{
+			name: "Tokens",
+			url: "/tokens/",
+			icon: "material-symbols:token",
+		},
 	];
 
 	// 根据配置决定是否添加友链，在siteConfig关闭pages.friends时导航栏不显示友链

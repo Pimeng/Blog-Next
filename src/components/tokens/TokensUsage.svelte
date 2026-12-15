@@ -1,0 +1,487 @@
+<script lang="ts">
+	import { onMount } from "svelte";
+	import DatePicker from "@/components/common/DatePicker.svelte";
+	import { getTokensProfile, type Contribution, type TokenBreakdown, type TokensProfile, type Usage } from "@/utils/tokens-usage";
+
+	const categories = [
+		{ key: "input", label: "输入", color: "#358b76" },
+		{ key: "output", label: "输出", color: "#597fd4" },
+		{ key: "cacheRead", label: "缓存读取", color: "var(--accent-vivid)" },
+		{ key: "cacheWrite", label: "缓存写入", color: "#a877cb" },
+		{ key: "reasoning", label: "推理", color: "#c36878" },
+	] as const;
+	const number = new Intl.NumberFormat("zh-CN");
+	const tokenUnits = [
+		{ id: "zh-CN", label: "亿", name: "中文单位（万、亿）" },
+		{ id: "en-US", label: "B", name: "英文单位（K、M、B）" },
+		{ id: "exact", label: "详细", name: "详细（完整数值）" },
+	] as const;
+	// Icons from missuo/tokens, with its license alongside the files in public/.
+	const clientIcons = new Map([
+		["dsh", "client-dsh.png"],
+		["codex", "client-openai.jpg"],
+		["copilot", "client-copilot.jpg"],
+		["kimi", "client-kimi.png"],
+		["claude", "client-claude.jpg"],
+		["antigravity", "client-antigravity.png"],
+		["opencode", "client-opencode.png"],
+		["zcode", "client-zcode.png"],
+	]);
+	const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+	const timestamp = new Intl.DateTimeFormat("zh-CN", {
+		dateStyle: "medium",
+		timeStyle: "short",
+		timeZone: "Asia/Shanghai",
+	});
+	const modelLimit = 8;
+
+	let status = $state<"loading" | "ready" | "error" | "private">("loading");
+	let profile = $state.raw<TokensProfile | null>(null);
+	let selectedDate = $state("");
+	let tokenUnit = $state<(typeof tokenUnits)[number]["id"]>("zh-CN");
+	let showAllModels = $state(false);
+	let refreshing = $state(false);
+	let refreshFeedback = $state("");
+	let mounted = false;
+
+	const tokenNumber = $derived(tokenUnit === "exact"
+		? number
+		: new Intl.NumberFormat(tokenUnit, { notation: "compact", maximumFractionDigits: 2 }));
+	const activity = $derived([...(profile?.contributions ?? [])].sort((a, b) => b.date.localeCompare(a.date)));
+	const usedClients = $derived([...new Set([
+		...(profile?.clients ?? []),
+		...activity.flatMap((day) => day.clients.map(({ client }) => client)),
+	])]);
+	const activityByDate = $derived(new Map(activity.map((day) => [day.date, day])));
+	const recordedDates = $derived(new Set(activityByDate.keys()));
+	const selectedDay = $derived(activityByDate.get(selectedDate));
+	const recentDays = $derived(getRecentDays(profile?.dateRange.end ?? activity[0]?.date, activityByDate));
+	const peak = $derived(Math.max(0, ...recentDays.map((day) => day.tokens)));
+	const models = $derived([...(profile?.modelUsage ?? [])].sort((a, b) => b.tokens - a.tokens));
+	const summaryBreakdown = $derived(profile && {
+		input: profile.stats.inputTokens,
+		output: profile.stats.outputTokens,
+		cacheRead: profile.stats.cacheReadTokens,
+		cacheWrite: profile.stats.cacheWriteTokens,
+		reasoning: profile.stats.reasoningTokens,
+	});
+
+	function getRecentDays(end: string | undefined, usage: Map<string, Contribution>) {
+		const endTime = Date.parse(`${end}T00:00:00Z`);
+		if (!Number.isFinite(endTime)) return [];
+
+		return Array.from({ length: 30 }, (_, index) => {
+			const day = new Date(endTime);
+			day.setUTCDate(day.getUTCDate() - (29 - index));
+			const date = day.toISOString().slice(0, 10);
+			return { date, tokens: usage.get(date)?.totals.tokens ?? 0, active: usage.has(date) };
+		});
+	}
+
+	async function load(refresh = false) {
+		refreshing = refresh;
+		refreshFeedback = "";
+		if (!profile) status = "loading";
+		try {
+			const data = await getTokensProfile(refresh);
+			if (!mounted) return;
+			profile = data;
+			if (!data) {
+				status = "private";
+				return;
+			}
+			const earliestDate = data.dateRange.start ?? activity.at(-1)?.date ?? "";
+			const latestDate = data.dateRange.end ?? activity[0]?.date ?? "";
+			if (!selectedDate || selectedDate < earliestDate || selectedDate > latestDate) {
+				selectedDate = activity[0]?.date ?? "";
+			}
+			status = "ready";
+			if (refresh) refreshFeedback = "已刷新";
+		} catch {
+			if (!mounted) return;
+			if (profile) refreshFeedback = "刷新失败，请重试";
+			else status = "error";
+		} finally {
+			if (mounted) refreshing = false;
+		}
+	}
+
+	onMount(() => {
+		mounted = true;
+		void load();
+		return () => {
+			mounted = false;
+		};
+	});
+</script>
+
+{#snippet breakdown(values: TokenBreakdown)}
+	{@const total = categories.reduce((sum, { key }) => sum + values[key], 0)}
+	{#if total > 0}
+		<div class="mb-4 flex h-2 overflow-hidden rounded-full" aria-hidden="true">
+			{#each categories as { key, color } (key)}
+				<div style:background-color={color} style:width={`${(values[key] / total) * 100}%`}></div>
+			{/each}
+		</div>
+	{/if}
+	<dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-3">
+		{#each categories as { key, label, color } (key)}
+			<div>
+				<dt class="text-[var(--ink-muted)]">
+					<span class="mr-1 inline-block size-2 rounded-full" style:background-color={color}></span>{label}
+				</dt>
+				<dd class="font-medium tabular-nums wrap-anywhere" title={number.format(values[key])}>{tokenNumber.format(values[key])}</dd>
+			</div>
+		{/each}
+	</dl>
+{/snippet}
+
+{#snippet clientLabel(client: string)}
+	{@const icon = clientIcons.get(client)}
+	{#if icon}
+		<img class="client-icon" src={`/assets/images/tokens-clients/${icon}`} width="20" height="20" alt="" loading="lazy" decoding="async" />
+	{:else}
+		<span class="client-icon-fallback" aria-hidden="true">{client.slice(0, 1).toUpperCase()}</span>
+	{/if}
+	<span class="wrap-anywhere">{client}</span>
+{/snippet}
+
+<div class="space-y-5 text-[var(--ink)]">
+	<header class="tea-card flex flex-wrap items-start justify-between gap-3 p-5 sm:p-7">
+		<div class="min-w-0">
+			<h1 class="text-3xl font-semibold tracking-tight">TOKENS</h1>
+			<a class="tokens-profile mt-1 inline-block text-sm" href="https://tokens.ci/u/Pimeng" target="_blank" rel="noopener noreferrer">前往 Tokens.CI 查看</a>
+		</div>
+		<div class="ml-auto flex flex-col items-end gap-2">
+			<fieldset class="unit-switcher">
+				<legend class="sr-only">Token 显示单位</legend>
+				{#each tokenUnits as unit (unit.id)}
+					<label title={unit.name}>
+						<input class="sr-only" type="radio" name="tokens-unit" value={unit.id} bind:group={tokenUnit} aria-label={unit.name} />
+						<span>{unit.label}</span>
+					</label>
+				{/each}
+			</fieldset>
+			<div class="flex flex-wrap items-center justify-end gap-2 text-sm">
+				<span class="text-xs text-[var(--ink-secondary)]" role="status">{refreshFeedback}</span>
+				<button
+					class="tokens-control inline-flex items-center gap-1.5 disabled:opacity-60"
+					type="button"
+					disabled={status === "loading" || refreshing}
+					onclick={() => load(true)}
+				>
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M3 12a9 9 0 0 1 15.4-6.4L21 8m0-5v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16m0 5v-5h5" />
+					</svg>
+					{refreshing ? "刷新中…" : "刷新"}
+				</button>
+			</div>
+		</div>
+	</header>
+
+	{#if status === "loading"}
+		<p class="tea-card p-5 text-sm text-[var(--ink-muted)]" role="status">正在加载 Tokens 用量…</p>
+	{:else if status === "error"}
+		<div class="tea-card flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
+			<p role="alert">暂时无法获取 Tokens 用量。</p>
+			<button class="tokens-control" type="button" onclick={() => load()}>重试</button>
+		</div>
+	{:else if status === "private"}
+		<p class="tea-card p-5 text-sm" role="status">该账号的 Tokens 用量未公开。</p>
+	{:else if profile && summaryBreakdown}
+		<section class="tea-card p-5 sm:p-7" aria-labelledby="tokens-summary">
+			<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+				<h2 id="tokens-summary" class="text-xl font-semibold">累计用量</h2>
+				<p class="ml-auto text-sm text-[var(--ink-muted)] tabular-nums">已提交 {number.format(profile.stats.submissionCount)} 次</p>
+			</div>
+			<p class="mt-1 text-sm text-[var(--ink-muted)]">
+				{#if profile.dateRange.start && profile.dateRange.end}
+					{profile.dateRange.start} 至 {profile.dateRange.end}
+				{/if}
+				{#if profile.updatedAt && Number.isFinite(Date.parse(profile.updatedAt))}
+					<span class="block">更新于 {timestamp.format(new Date(profile.updatedAt))}（北京时间）</span>
+				{/if}
+			</p>
+			<dl class="mt-5 grid grid-cols-2 gap-4 tabular-nums sm:grid-cols-3">
+				<div>
+					<dt class="text-sm text-[var(--ink-muted)]">总 Tokens</dt>
+					<dd class="text-base font-semibold wrap-anywhere sm:text-xl" title={number.format(profile.stats.totalTokens)}>{tokenNumber.format(profile.stats.totalTokens)}</dd>
+				</div>
+				<div>
+					<dt class="text-sm text-[var(--ink-muted)]">估算费用（USD）</dt>
+					<dd class="text-base font-semibold sm:text-xl">{dollars.format(profile.stats.totalCost)}</dd>
+				</div>
+				<div>
+					<dt class="text-sm text-[var(--ink-muted)]">会话数</dt>
+					<dd class="text-base font-semibold sm:text-xl">{number.format(profile.stats.sessionCount)}</dd>
+					<dd class="mt-0.5 text-xs text-[var(--ink-muted)]">活跃 {number.format(profile.stats.activeDays)} 天</dd>
+				</div>
+			</dl>
+			<div class="tokens-divider mt-5 pt-5">
+				<h3 class="mb-3 text-sm font-semibold">Token 构成</h3>
+				{@render breakdown(summaryBreakdown)}
+			</div>
+		</section>
+
+		<section class="tea-card p-5 sm:p-7" aria-labelledby="tokens-activity">
+			<h2 id="tokens-activity" class="text-xl font-semibold">每日用量</h2>
+			{#if activity.length}
+				{#if recentDays.length}
+					<p class="mt-1 text-sm text-[var(--ink-muted)]">近 30 天 · 单日峰值 {tokenNumber.format(peak)} Tokens</p>
+					<div class="tokens-chart mt-4">
+						{#each recentDays as day (day.date)}
+							{@const height = Math.max(day.active ? 5 : 2, (day.tokens / (peak || 1)) * 100)}
+							<button
+								type="button"
+								disabled={!day.active}
+								aria-pressed={day.date === selectedDate}
+								aria-label={`${day.date}，${tokenNumber.format(day.tokens)} Tokens`}
+								title={`${day.date} · ${tokenNumber.format(day.tokens)} Tokens`}
+								onclick={() => (selectedDate = day.date)}
+							><span style:height={`${height}%`}></span></button>
+						{/each}
+					</div>
+					<div class="mt-1 flex justify-between text-xs text-[var(--ink-muted)]">
+						<span>{recentDays[0]?.date}</span>
+						<span>{recentDays.at(-1)?.date}</span>
+					</div>
+				{/if}
+				<div class="tokens-divider mt-5 pt-5">
+					<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+						<h3 class="font-semibold">单日明细</h3>
+						<div class="ml-auto w-60 max-w-full">
+							<DatePicker
+								value={selectedDate}
+								min={profile.dateRange.start ?? activity.at(-1)?.date ?? selectedDate}
+								max={profile.dateRange.end ?? activity[0]?.date ?? selectedDate}
+								markedDates={recordedDates}
+								markedDateLabel="有 Token 用量记录"
+								onselect={(date) => (selectedDate = date)}
+							/>
+						</div>
+					</div>
+					{#if selectedDay}
+						<p class="mb-3 text-sm font-medium tabular-nums" title={number.format(selectedDay.totals.tokens)}>
+							{tokenNumber.format(selectedDay.totals.tokens)} Tokens · {dollars.format(selectedDay.totals.cost)}
+						</p>
+						{@render breakdown(selectedDay.tokenBreakdown)}
+						{#each selectedDay.clients as client (client.client)}
+							<div class="tokens-divider mt-4 pt-3">
+								<h4 class="mb-2 flex items-center gap-2 text-sm font-semibold">{@render clientLabel(client.client)}</h4>
+								{@render modelTable(Object.entries(client.models).map(([model, usage]) => ({ model, ...usage })).sort((a, b) => b.tokens - a.tokens))}
+							</div>
+						{/each}
+					{:else}
+						<p class="text-sm text-[var(--ink-muted)]" role="status">这一天暂无用量记录。</p>
+					{/if}
+				</div>
+			{:else}
+				<p class="mt-2 text-sm text-[var(--ink-muted)]">暂无每日用量记录。</p>
+			{/if}
+		</section>
+
+		<section class="tea-card p-5 sm:p-7" aria-labelledby="tokens-models">
+			<h2 id="tokens-models" class="mb-3 text-xl font-semibold">累计模型用量</h2>
+			{#if models.length}
+				<ol class="space-y-3" aria-label="模型 Token 用量排行">
+					{#each (showAllModels ? models : models.slice(0, modelLimit)) as model (model.model)}
+						<li class="model-usage">
+							<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+								<span class="min-w-0 font-medium wrap-anywhere">{model.model}</span>
+								<span class="ml-auto whitespace-nowrap tabular-nums">
+									<span title={number.format(model.tokens)}>{tokenNumber.format(model.tokens)} Tokens</span>
+									<span class="text-[var(--ink-muted)]"> · {dollars.format(model.cost)}</span>
+								</span>
+							</div>
+							<div class="model-track" aria-hidden="true">
+								<div style:width={`${(model.tokens / (models[0]?.tokens || 1)) * 100}%`}></div>
+							</div>
+						</li>
+					{/each}
+				</ol>
+				{#if models.length > modelLimit}
+					<button class="tokens-control mt-3 text-sm" type="button" aria-expanded={showAllModels} onclick={() => (showAllModels = !showAllModels)}>
+						{showAllModels ? "收起模型" : `查看全部 ${models.length} 个模型`}
+					</button>
+				{/if}
+			{:else}
+				<p class="text-sm text-[var(--ink-muted)]">暂无模型用量记录。</p>
+			{/if}
+		</section>
+		{#if usedClients.length}
+			<section class="tea-card p-5 sm:p-7" aria-labelledby="tokens-clients">
+				<h2 id="tokens-clients" class="mb-3 text-xl font-semibold">已使用的客户端</h2>
+				<ul class="flex flex-wrap gap-2">
+					{#each usedClients as client (client)}
+						<li class="client-chip">
+							{@render clientLabel(client)}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+	{/if}
+</div>
+
+{#snippet modelTable(rows: (Usage & { model: string })[])}
+	<table class="w-full table-fixed text-sm tabular-nums">
+		<thead class="text-[var(--ink-muted)]">
+			<tr>
+				<th scope="col" class="w-1/2 pb-2 text-left font-medium">模型</th>
+				<th scope="col" class="pb-2 text-right font-medium">Tokens</th>
+				<th scope="col" class="pb-2 text-right font-medium">费用</th>
+			</tr>
+		</thead>
+		<tbody>
+			{#each rows as row (row.model)}
+				<tr class="tokens-divider">
+					<th scope="row" class="break-all py-2 pr-2 text-left font-medium">{row.model}</th>
+					<td class="py-2 text-right wrap-anywhere" title={number.format(row.tokens)}>{tokenNumber.format(row.tokens)}</td>
+					<td class="break-all py-2 pl-2 text-right">{dollars.format(row.cost)}</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+{/snippet}
+
+<style>
+	.tokens-profile {
+		color: var(--ink-secondary);
+		text-decoration: underline;
+		text-decoration-color: var(--link-underline);
+		text-underline-offset: 0.2em;
+	}
+
+	.tokens-profile:hover {
+		color: var(--link-hover);
+	}
+
+	.unit-switcher {
+		display: inline-flex;
+		gap: 0.125rem;
+		padding: 0.2rem;
+		border: 1px solid var(--border);
+		border-radius: 0.65rem;
+		background: var(--bg-subtle);
+		color: var(--ink-secondary);
+	}
+
+	.unit-switcher span {
+		display: grid;
+		min-width: 2.35rem;
+		min-height: 2rem;
+		place-items: center;
+		border: 1px solid transparent;
+		border-radius: 0.45rem;
+		padding-inline: 0.4rem;
+		font-size: 0.875rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.unit-switcher input:checked + span {
+		border-color: var(--accent-border);
+		background: var(--accent-soft);
+		color: var(--ink);
+	}
+
+	.unit-switcher input:focus-visible + span {
+		outline: 2px solid var(--accent-vivid);
+		outline-offset: 1px;
+	}
+
+	.model-track {
+		height: 0.5rem;
+		margin-top: 0.35rem;
+		overflow: hidden;
+		border-radius: 999px;
+		background: var(--bg-subtle);
+	}
+
+	.model-track > div {
+		height: 100%;
+		border-radius: inherit;
+		background: var(--accent-vivid);
+	}
+
+	.client-chip {
+		display: inline-flex;
+		min-width: 0;
+		align-items: center;
+		gap: 0.45rem;
+		padding: 0.4rem 0.65rem;
+		border: 1px solid var(--border);
+		border-radius: 0.55rem;
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+
+	.client-icon,
+	.client-icon-fallback {
+		width: 1.25rem;
+		height: 1.25rem;
+		flex: none;
+		border-radius: 0.3rem;
+	}
+
+	.client-icon {
+		object-fit: cover;
+	}
+
+	.client-icon-fallback {
+		display: grid;
+		place-items: center;
+		background: var(--bg-subtle);
+		color: var(--ink-secondary);
+		font-size: 0.75rem;
+	}
+
+	.tokens-divider {
+		border-top: 1px solid var(--border);
+	}
+
+	.tokens-control {
+		border: 1px solid var(--border);
+		border-radius: 0.55rem;
+		padding: 0.35rem 0.6rem;
+		background: var(--card-bg);
+		color: var(--ink);
+	}
+
+	.tokens-control:hover {
+		border-color: var(--accent-vivid);
+	}
+
+	.tokens-chart {
+		display: grid;
+		grid-template-columns: repeat(30, minmax(0, 1fr));
+		gap: clamp(1px, 0.45vw, 5px);
+		height: 7rem;
+	}
+
+	.tokens-chart button {
+		display: flex;
+		align-items: end;
+		height: 100%;
+		border-radius: 3px;
+		cursor: pointer;
+	}
+
+	.tokens-chart button:disabled {
+		cursor: default;
+	}
+
+	.tokens-chart span {
+		width: 100%;
+		border-radius: 3px 3px 0 0;
+		background: color-mix(in oklab, var(--accent-vivid) 48%, var(--card-bg));
+	}
+
+	.tokens-chart button:disabled span {
+		background: var(--border);
+	}
+
+	.tokens-chart button:not(:disabled):is(:hover, :focus-visible, [aria-pressed="true"]) span {
+		background: var(--accent-vivid);
+	}
+</style>

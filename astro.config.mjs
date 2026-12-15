@@ -205,6 +205,14 @@ export default defineConfig({
 	vite: {
 		plugins: [tailwindcss()],
 		server: {
+			proxy: {
+				"^/api/tokens/(?:\\?.*)?$": {
+					target: "https://tokens.ci",
+					changeOrigin: true,
+					proxyTimeout: 10000,
+					rewrite: () => "/api/users/Pimeng",
+				},
+			},
 			watch: {
 				ignored: ["**/package/**", "**/Firefly-docs/**"],
 			},
