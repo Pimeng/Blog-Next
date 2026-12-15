@@ -1,7 +1,7 @@
 ---
 title: 镜像源和常用命令汇总
 published: 2026-04-09
-updated: 2026-12-10
+updated: 2026-12-15
 tags: [脚本,地址,命令]
 category: '汇总'
 description: 本篇汇总一些常用的镜像源和命令，内容正在持续更新中
@@ -360,3 +360,13 @@ docker compose down                          # 停止并移除 Compose 容器与
 :::CAUTION
 清理磁盘时可使用 `docker image prune -a` 清理未使用的镜像；执行 `docker system prune -af --volumes` 会同时删除未挂载的数据卷，操作前请确认没有重要数据。
 :::
+
+### PowerShell 运行 ps1 脚本（绕过执行策略）
+
+Windows PowerShell 5.1 在 Windows 客户端上的默认执行策略为 `Restricted`，会阻止直接运行 `.ps1` 脚本；`-ExecutionPolicy Bypass` 只在本次命令进程中临时绕过，不会修改系统或用户级策略：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\script.ps1
+```
+
+把 `.\script.ps1` 换成任意脚本路径即可；路径含空格时请用双引号包裹（如 `"D:\Tools\my script.ps1"`）。若使用 PowerShell 7，把 `powershell` 换成 `pwsh`（`-ExecutionPolicy` 仅在 Windows 上生效）。
