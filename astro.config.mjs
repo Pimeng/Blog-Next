@@ -215,7 +215,8 @@ export default defineConfig({
 						}
 
 						try {
-							const result = await getTokensUsage();
+							const requestUrl = new URL(request.url ?? "/api/tokens/", "http://localhost");
+							const result = await getTokensUsage({ request: new Request(requestUrl) });
 							const body = await result.text();
 							response.writeHead(result.status, Object.fromEntries(result.headers));
 							response.end(body);

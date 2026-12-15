@@ -2,9 +2,23 @@
 	import { onMount } from "svelte";
 	import DatePicker from "@/components/common/DatePicker.svelte";
 	import SegmentedControl from "@/components/common/SegmentedControl.svelte";
-	import { formatModelName, groupModelUsage, mergeModelUsage, type MergedModelUsage } from "@/utils/tokens-models";
+	import {
+		formatContextWindow,
+		formatModelName,
+		formatPricePerMillion,
+		groupModelUsage,
+		mergeModelUsage,
+		type MergedModelUsage,
+	} from "@/utils/tokens-models";
 	import ModelUsagePopover from "./ModelUsagePopover.svelte";
-	import { getTokensProfile, type Contribution, type TokenBreakdown, type TokensProfile, type Usage } from "@/utils/tokens-usage";
+	import {
+		getTokensProfile,
+		loadTokensModelCatalog,
+		type Contribution,
+		type TokenBreakdown,
+		type TokensProfile,
+		type Usage,
+	} from "@/utils/tokens-usage";
 
 	const categories = [
 		{ key: "input", label: "输入", color: "#358b76" },
@@ -66,7 +80,7 @@
 	const selectedDay = $derived(activityByDate.get(selectedDate));
 	const recentDays = $derived(getRecentDays(profile?.dateRange.end ?? activity[0]?.date, activityByDate));
 	const peak = $derived(Math.max(0, ...recentDays.map((day) => day.tokens)));
-	const modelsByTokens = $derived(mergeModelUsage(profile?.modelUsage ?? []));
+	const modelsByTokens = $derived(mergeModelUsage(profile?.modelUsage ?? [], profile?.modelCatalog));
 	const models = $derived(modelSort === "cost"
 		? [...modelsByTokens].sort((a, b) => b.cost - a.cost)
 		: modelsByTokens);
@@ -114,6 +128,13 @@
 			}
 			status = "ready";
 			if (refresh) refreshFeedback = "已刷新";
+			if (!data.modelCatalog) {
+				void loadTokensModelCatalog(data).then((modelCatalog) => {
+					if (mounted && modelCatalog && profile === data) {
+						profile = { ...data, modelCatalog };
+					}
+				});
+			}
 		} catch {
 			if (!mounted) return;
 			if (profile) refreshFeedback = "刷新失败，请重试";
@@ -361,9 +382,9 @@
 			</div>
 			<div class="ml-auto inline-flex flex-wrap items-center justify-end gap-1 tabular-nums max-[360px]:text-xs">
 				<span class="whitespace-nowrap" class:text-[var(--ink-muted)]={modelSort === "cost"} title={number.format(model.tokens)}>{tokenNumber.format(model.tokens)} Tokens</span>
-				{#if model.sources.length > 1}
-					<ModelUsagePopover model={model.model}>
-						{@render modelSources(model)}
+				{#if model.sources.length > 1 || model.pricing}
+					<ModelUsagePopover model={model.model} merged={model.sources.length > 1}>
+						{@render modelDetails(model)}
 					</ModelUsagePopover>
 				{/if}
 				<span class="whitespace-nowrap" class:text-[var(--ink-muted)]={modelSort !== "cost"}>· {dollars.format(model.cost)}</span>
@@ -396,39 +417,116 @@
 	</table>
 {/snippet}
 
-{#snippet modelSources(model: MergedModelUsage)}
-	<table class="usage-table w-full text-xs tabular-nums">
-		<caption class="mb-2 text-left font-semibold">合并明细</caption>
-		<thead class="text-[var(--ink-secondary)]">
-			<tr>
-				<th scope="col" class="pb-1 pr-2 text-left font-medium">原始模型 ID</th>
-				<th scope="col" class="pb-1 text-right font-medium">Tokens</th>
-				<th scope="col" class="pb-1 text-right font-medium">费用（USD）</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each model.sources as source (source.model)}
-				<tr class="tokens-divider">
-					<th scope="row" class="py-1.5 pr-2 text-left font-normal wrap-anywhere">
-						{#if source.model === model.model}
-							<span class="block text-[var(--amber)]">本体</span>
-						{/if}
-						{source.model}
-					</th>
-					<td class="py-1.5 text-right">{number.format(source.tokens)}</td>
-					<td class="py-1.5 pl-2 text-right">{dollars.format(source.cost)}</td>
-				</tr>
-			{/each}
-		</tbody>
-		<tfoot class="font-semibold">
-			<tr class="tokens-divider">
-				<th scope="row" class="pt-2 text-left">合计</th>
-				<td class="pt-2 text-right">{number.format(model.tokens)}</td>
-				<td class="pt-2 pl-2 text-right">{dollars.format(model.cost)}</td>
-			</tr>
-		</tfoot>
-	</table>
-	<p class="mt-2 text-[var(--ink-secondary)]">费用按 API 返回的原始估算值相加，再显示到美分。</p>
+{#snippet modelDetails(model: MergedModelUsage)}
+	{@const pricing = model.pricing}
+	{@const hasUnpricedSource = model.sources.some((source) => source.tokens > 0 && source.cost === 0)}
+	{#if pricing}
+		<div class="space-y-2">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<div class="flex flex-wrap items-center gap-1.5">
+					<span class="font-semibold">模型信息</span>
+					{#if pricing.provider}
+						<span class="pricing-badge">{pricing.provider}</span>
+					{/if}
+				</div>
+				{#if pricing.source}
+					<a class="tokens-profile" href={pricing.source} target="_blank" rel="noopener noreferrer">官方定价 ↗</a>
+				{/if}
+			</div>
+			<dl class="space-y-1 text-[var(--ink-secondary)]">
+				<div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+					<dt>LiteLLM ID</dt>
+					<dd class="font-mono text-[var(--ink)] wrap-anywhere">{pricing.litellmKey}</dd>
+				</div>
+				{#if model.sources.length === 1 && model.sources[0].model !== pricing.litellmKey}
+					<div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+						<dt>原始模型 ID</dt>
+						<dd class="font-mono text-[var(--ink)] wrap-anywhere">{model.sources[0].model}</dd>
+					</div>
+				{/if}
+			</dl>
+			{#if pricing.inputCostPerToken !== undefined || pricing.outputCostPerToken !== undefined || pricing.maxInputTokens !== undefined}
+				<dl class="pricing-grid">
+					{#if pricing.inputCostPerToken !== undefined}
+						<div>
+							<dt>输入 / 1M</dt>
+							<dd>{formatPricePerMillion(pricing.inputCostPerToken)}</dd>
+						</div>
+					{/if}
+					{#if pricing.outputCostPerToken !== undefined}
+						<div>
+							<dt>输出 / 1M</dt>
+							<dd>{formatPricePerMillion(pricing.outputCostPerToken)}</dd>
+						</div>
+					{/if}
+					{#if pricing.cacheReadCostPerToken !== undefined}
+						<div>
+							<dt>缓存读 / 1M</dt>
+							<dd>{formatPricePerMillion(pricing.cacheReadCostPerToken)}</dd>
+						</div>
+					{/if}
+					{#if pricing.cacheWriteCostPerToken !== undefined}
+						<div>
+							<dt>缓存写 / 1M</dt>
+							<dd>{formatPricePerMillion(pricing.cacheWriteCostPerToken)}</dd>
+						</div>
+					{/if}
+					{#if pricing.maxInputTokens !== undefined}
+						<div>
+							<dt>上下文</dt>
+							<dd title={number.format(pricing.maxInputTokens)}>{formatContextWindow(pricing.maxInputTokens)}</dd>
+						</div>
+					{/if}
+					{#if pricing.maxOutputTokens !== undefined}
+						<div>
+							<dt>最大输出</dt>
+							<dd title={number.format(pricing.maxOutputTokens)}>{formatContextWindow(pricing.maxOutputTokens)}</dd>
+						</div>
+					{/if}
+				</dl>
+			{/if}
+			<p class="text-[var(--ink-muted)]">参考单价与上下文来自 LiteLLM 定价表。</p>
+		</div>
+	{/if}
+	{#if model.sources.length > 1}
+		<div class:tokens-divider={Boolean(pricing)} class:mt-3={Boolean(pricing)} class:pt-3={Boolean(pricing)}>
+			<table class="usage-table w-full text-xs tabular-nums">
+				<caption class="mb-2 text-left font-semibold">合并明细</caption>
+				<thead class="text-[var(--ink-secondary)]">
+					<tr>
+						<th scope="col" class="pb-1 pr-2 text-left font-medium">原始模型 ID</th>
+						<th scope="col" class="pb-1 text-right font-medium">Tokens</th>
+						<th scope="col" class="pb-1 text-right font-medium">费用（USD）</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each model.sources as source (source.model)}
+						<tr class="tokens-divider">
+							<th scope="row" class="py-1.5 pr-2 text-left font-normal wrap-anywhere">
+								{#if source.model.toLowerCase() === model.model.toLowerCase()}
+									<span class="block text-[var(--amber)]">本体</span>
+								{/if}
+								{source.model}
+							</th>
+							<td class="py-1.5 text-right">{number.format(source.tokens)}</td>
+							<td class="py-1.5 pl-2 text-right">{dollars.format(source.cost)}</td>
+						</tr>
+					{/each}
+				</tbody>
+				<tfoot class="font-semibold">
+					<tr class="tokens-divider">
+						<th scope="row" class="pt-2 text-left">合计</th>
+						<td class="pt-2 text-right">{number.format(model.tokens)}</td>
+						<td class="pt-2 pl-2 text-right">{dollars.format(model.cost)}</td>
+					</tr>
+				</tfoot>
+			</table>
+			<p class="mt-2 text-[var(--ink-secondary)]">费用按 API 返回的原始估算值相加，再显示到美分。</p>
+			{#if hasUnpricedSource}
+				<p class="mt-1 text-[var(--ink-muted)]">部分自定义或中转模型 ID 未被上游计费表识别，API 返回费用为 $0。</p>
+			{/if}
+		</div>
+	{/if}
 {/snippet}
 
 <style>
@@ -455,6 +553,38 @@
 
 	.tokens-profile:hover {
 		color: var(--link-hover);
+	}
+
+	.pricing-badge {
+		display: inline-flex;
+		align-items: center;
+		padding: 0.1rem 0.4rem;
+		border-radius: 999px;
+		background: var(--bg-subtle);
+		color: var(--ink-secondary);
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		line-height: 1.3;
+	}
+
+	.pricing-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.45rem 0.6rem;
+		padding: 0.5rem 0.6rem;
+		border-radius: 0.45rem;
+		background: var(--bg-subtle);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.pricing-grid dt {
+		color: var(--ink-muted);
+		font-size: 0.68rem;
+	}
+
+	.pricing-grid dd {
+		color: var(--ink);
+		font-weight: 600;
 	}
 
 	.model-track {

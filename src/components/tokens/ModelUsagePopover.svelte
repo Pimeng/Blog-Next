@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, type Snippet } from "svelte";
 
-	let { model, children }: { model: string; children: Snippet } = $props();
+	let { model, merged = false, children }: { model: string; merged?: boolean; children: Snippet } = $props();
 
 	const panelId = $props.id();
 	const edge = 8;
@@ -102,8 +102,9 @@
 <button
 	bind:this={trigger}
 	class="model-alias-trigger"
+	class:is-merged={merged}
 	type="button"
-	aria-label={`查看 ${model} 的合并来源`}
+	aria-label={merged ? `查看 ${model} 的合并来源与参考定价` : `查看 ${model} 的模型 ID 与参考定价`}
 	aria-expanded={open}
 	aria-haspopup="dialog"
 	popovertarget={panelId}
@@ -115,7 +116,11 @@
 >
 	<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 		<circle cx="12" cy="12" r="9" />
-		<path d="M12 7.5v5.25m0 3.5h.01" />
+		{#if merged}
+			<path d="M12 7.5v5.25m0 3.5h.01" />
+		{:else}
+			<path d="M12 16v-4.5m0-3.5h.01" />
+		{/if}
 	</svg>
 </button>
 
@@ -126,7 +131,7 @@
 	id={panelId}
 	popover="auto"
 	role="dialog"
-	aria-label={`${model} 的合并明细`}
+	aria-label={merged ? `${model} 的合并明细与参考定价` : `${model} 的模型信息与参考定价`}
 	tabindex="0"
 	ontoggle={handleToggle}
 	onpointerenter={() => clearTimeout(closeTimer)}
@@ -144,12 +149,22 @@
 		flex: none;
 		place-items: center;
 		border-radius: 50%;
-		color: var(--amber);
+		color: var(--ink-muted);
 		cursor: pointer;
 	}
 
 	.model-alias-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
+		background: var(--bg-subtle);
+		color: var(--ink);
+	}
+
+	.model-alias-trigger.is-merged {
+		color: var(--amber);
+	}
+
+	.model-alias-trigger.is-merged:is(:hover, :focus-visible, [aria-expanded="true"]) {
 		background: var(--amber-soft);
+		color: var(--amber);
 	}
 
 	.model-alias-trigger:focus-visible {
