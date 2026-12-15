@@ -19,6 +19,7 @@ export type LicenseConfig = {
 export type FooterConfig = {
 	enable: boolean; // 是否启用Footer HTML注入功能
 	customHtml?: string; // 自定义HTML内容，用于添加备案号等信息
+	githubUrl?: string; // 页脚左下角 GitHub 仓库链接
 };
 
 export type AnnouncementConfig = {

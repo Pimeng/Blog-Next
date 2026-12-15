@@ -1,6 +1,7 @@
 ---
 import fs from "node:fs";
 import path from "node:path";
+import { Icon } from "astro-icon/components";
 import UmamiStat from "@/components/analytics/UmamiStat.astro";
 import { footerConfig, profileConfig, siteConfig } from "@/config";
 
@@ -57,6 +58,23 @@ const startDate = siteConfig.siteStartDate || "2026-01-15";
 							iconClass="text-sm"
 							textClass="font-mono text-[0.75rem] text-[var(--ink-muted)]"
 						/>
+					</>
+				)
+			}
+			{
+				footerConfig.githubUrl && (
+					<>
+						<span class="text-[var(--ink-faint)]">·</span>
+						<a
+							href={footerConfig.githubUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							aria-label="GitHub 仓库"
+							title="GitHub 仓库"
+							class="inline-flex items-center justify-center py-0.5 text-[var(--ink-muted)] hover:text-[var(--accent)] transition-colors"
+						>
+							<Icon name="fa7-brands:github" class="text-sm" is:inline />
+						</a>
 					</>
 				)
 			}
