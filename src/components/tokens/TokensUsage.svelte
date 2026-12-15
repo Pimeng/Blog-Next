@@ -194,12 +194,14 @@
 			<button class="tokens-control" type="button" onclick={() => load()}>重试</button>
 		</div>
 	{:else if status === "private"}
-		<p class="tea-card p-5 text-sm" role="status">该账号的 Tokens 用量未公开。</p>
+		<p class="tea-card p-5 text-sm" role="status">该账号的 Tokens 用量未公开或暂不可用。</p>
 	{:else if profile && summaryBreakdown}
 		<section class="tea-card p-5 sm:p-7" aria-labelledby="tokens-summary">
 			<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 				<h2 id="tokens-summary" class="text-xl font-semibold">累计用量</h2>
-				<p class="ml-auto text-sm text-[var(--ink-muted)] tabular-nums">已提交 {number.format(profile.stats.submissionCount)} 次</p>
+				{#if profile.stats.submissionCount !== undefined}
+					<p class="ml-auto text-sm text-[var(--ink-muted)] tabular-nums">已提交 {number.format(profile.stats.submissionCount)} 次</p>
+				{/if}
 			</div>
 			<p class="mt-1 text-sm text-[var(--ink-muted)]">
 				{#if profile.dateRange.start && profile.dateRange.end}
@@ -219,9 +221,14 @@
 					<dd class="text-base font-semibold sm:text-xl">{dollars.format(profile.stats.totalCost)}</dd>
 				</div>
 				<div>
-					<dt class="text-sm text-[var(--ink-muted)]">会话数</dt>
-					<dd class="text-base font-semibold sm:text-xl">{number.format(profile.stats.sessionCount)}</dd>
-					<dd class="mt-0.5 text-xs text-[var(--ink-muted)]">活跃 {number.format(profile.stats.activeDays)} 天</dd>
+					{#if profile.stats.sessionCount !== undefined}
+						<dt class="text-sm text-[var(--ink-muted)]">会话数</dt>
+						<dd class="text-base font-semibold sm:text-xl">{number.format(profile.stats.sessionCount)}</dd>
+						<dd class="mt-0.5 text-xs text-[var(--ink-muted)]">活跃 {number.format(profile.stats.activeDays)} 天</dd>
+					{:else}
+						<dt class="text-sm text-[var(--ink-muted)]">活跃天数</dt>
+						<dd class="text-base font-semibold sm:text-xl">{number.format(profile.stats.activeDays)}</dd>
+					{/if}
 				</div>
 			</dl>
 			<div class="tokens-divider mt-5 pt-5">

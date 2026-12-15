@@ -20,6 +20,7 @@ import rehypeSlug from "rehype-slug";
 import remarkDirective from "remark-directive";
 import remarkMath from "remark-math";
 import remarkSectionize from "remark-sectionize";
+import { onRequestGet as getTokensUsage } from "./edge-functions/api/tokens.js";
 import { expressiveCodeConfig, siteConfig } from "./src/config";
 import I18nKey from "./src/i18n/i18nKey";
 import { i18n } from "./src/i18n/translation";
@@ -203,16 +204,29 @@ export default defineConfig({
 	},
 
 	vite: {
-		plugins: [tailwindcss()],
-		server: {
-			proxy: {
-				"^/api/tokens/(?:\\?.*)?$": {
-					target: "https://tokens.ci",
-					changeOrigin: true,
-					proxyTimeout: 10000,
-					rewrite: () => "/api/users/Pimeng",
+		plugins: [
+			tailwindcss(),
+			{
+				name: "tokens-api",
+				configureServer(server) {
+					server.middlewares.use(async (request, response, next) => {
+						if (request.method !== "GET" || request.url?.split("?")[0] !== "/api/tokens/") {
+							return next();
+						}
+
+						try {
+							const result = await getTokensUsage();
+							const body = await result.text();
+							response.writeHead(result.status, Object.fromEntries(result.headers));
+							response.end(body);
+						} catch (error) {
+							next(error);
+						}
+					});
 				},
 			},
+		],
+		server: {
 			watch: {
 				ignored: ["**/package/**", "**/Firefly-docs/**"],
 			},

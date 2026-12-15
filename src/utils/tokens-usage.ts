@@ -29,8 +29,8 @@ export type TokensProfile = {
 		cacheWriteTokens: number;
 		reasoningTokens: number;
 		activeDays: number;
-		sessionCount: number;
-		submissionCount: number;
+		sessionCount?: number;
+		submissionCount?: number;
 	};
 	dateRange: { start: string | null; end: string | null };
 	updatedAt: string | null;
@@ -39,7 +39,7 @@ export type TokensProfile = {
 	modelUsage: (Usage & { model: string })[];
 };
 
-const cacheKey = "tokens-usage:Pimeng:v1";
+const cacheKey = "tokens-usage:Pimeng:v2";
 let cachedProfile: TokensProfile | null | undefined;
 let profileRequest: Promise<TokensProfile | null> | undefined;
 
@@ -70,12 +70,14 @@ async function loadProfile(refresh: boolean): Promise<TokensProfile | null> {
 			credentials: "omit",
 			signal: controller.signal,
 		});
-		if (!response.ok) throw new Error(`Tokens API (${response.status})`);
-		const data = await response.json();
-		let profile: TokensProfile | null;
-		if (data?.user?.isPrivate) profile = null;
-		else if (isPublicProfile(data)) profile = data;
-		else throw new Error("Invalid Tokens API response");
+		let profile: TokensProfile | null = null;
+		if (response.ok) {
+			const data = await response.json();
+			if (isPublicProfile(data)) profile = data;
+			else if (!data?.user?.isPrivate) throw new Error("Invalid Tokens API response");
+		} else if (response.status !== 404 || !response.headers.get("Content-Type")?.includes("application/json")) {
+			throw new Error(`Tokens API (${response.status})`);
+		}
 
 		try {
 			if (profile === null) sessionStorage.removeItem(cacheKey);
