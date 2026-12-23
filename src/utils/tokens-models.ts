@@ -3,6 +3,7 @@ import type { ModelCatalogEntry, Usage } from "./tokens-usage";
 // Private / third-party relay aliases not present in LiteLLM's pricing catalog.
 const privateModelAliases = new Map([
 	["k3.1-pro", "kimi-k3.1-pro"],
+	["k3.2-flash", "kimi-k3.2-flash"],
 	["kimi-k3.1-pro-ta", "kimi-k3.1-pro"],
 	["gemini-3.8-flash-n", "gemini-3.8-flash"],
 	["gemini-4-argon-trial", "gemini-4-argon"],
