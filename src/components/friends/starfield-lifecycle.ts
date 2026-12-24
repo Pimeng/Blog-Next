@@ -163,9 +163,14 @@ export function createStarfieldEnvironment(
 		window.addEventListener("tea:theme-transition-end", endThemeTransitionPause);
 
 		const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
-		deps.onReducedMotionChange(mql.matches);
-		const onMql = () => deps.onReducedMotionChange(mql.matches);
+		const isMotionReduced = () =>
+			mql.matches ||
+			document.documentElement.dataset.teaMotion === "reduced" ||
+			document.documentElement.dataset.teaPerf === "smooth";
+		const onMql = () => deps.onReducedMotionChange(isMotionReduced());
+		deps.onReducedMotionChange(isMotionReduced());
 		mql.addEventListener("change", onMql);
+		window.addEventListener("tea:preferences-change", onMql);
 
 		deps.syncSize();
 		const ro = new ResizeObserver(() => deps.syncSize());
@@ -204,7 +209,7 @@ export function createStarfieldEnvironment(
 		window.addEventListener("keydown", deps.onKeydown);
 		window.addEventListener("pageshow", deps.onPageShow);
 
-		if (deps.hasWarpPortal() || mql.matches) {
+		if (deps.hasWarpPortal() || isMotionReduced()) {
 			settleEntranceNow();
 		} else {
 			entranceTimerId = window.setTimeout(() => settleEntranceNow(), 300);
@@ -222,6 +227,7 @@ export function createStarfieldEnvironment(
 				endThemeTransitionPause,
 			);
 			mql.removeEventListener("change", onMql);
+			window.removeEventListener("tea:preferences-change", onMql);
 			ro.disconnect();
 			io?.disconnect();
 			document.removeEventListener("visibilitychange", onVisibilityChange);

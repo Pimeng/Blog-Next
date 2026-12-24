@@ -1,5 +1,6 @@
 import {
 	canAutoPreload,
+	canIntentPreload,
 	isCurrentPage,
 	normalizeInternalUrl,
 	scheduleIdle,
@@ -144,7 +145,12 @@ export function preloadPage(
 	if (!normalized) return Promise.resolve(false);
 	if (isCurrentPage(normalized)) return Promise.resolve(true);
 	if (preloadedPages.has(normalized)) return Promise.resolve(true);
-	if (!canAutoPreload(options.force)) return Promise.resolve(false);
+	if (
+		!options.force &&
+		!(options.immediate ? canIntentPreload() : canAutoPreload())
+	) {
+		return Promise.resolve(false);
+	}
 
 	const inflight = inflightPages.get(normalized);
 	if (inflight) return inflight;

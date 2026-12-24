@@ -80,9 +80,10 @@ export function initMusicManager(): void {
 		state.currentIndex = index;
 		const track = state.playlist[index];
 
+		state.isPlaying = autoPlay;
 		audio.src = track.url;
 		loadLyrics(track);
-		emit("fm:track", { index, track, autoPlay: !!autoPlay });
+		emit("fm:track", { index, track, autoPlay });
 
 		if (autoPlay) {
 			audio
@@ -92,10 +93,11 @@ export function initMusicManager(): void {
 					emit("fm:play-state", { isPlaying: true });
 				})
 				.catch((e) => {
+					state.isPlaying = false;
+					emit("fm:play-state", { isPlaying: false });
 					console.warn("Autoplay blocked:", e);
 				});
 		} else {
-			state.isPlaying = false;
 			emit("fm:play-state", { isPlaying: false });
 		}
 	}
@@ -204,34 +206,49 @@ export function initMusicManager(): void {
 		emit("fm:error", { message: state.error });
 	});
 
-	async function init(): Promise<void> {
-		if (state.initialized || state.initializing) return;
+	let initPromise: Promise<void> | null = null;
+
+	function init(): Promise<void> {
+		if (state.initialized) return Promise.resolve();
+		if (initPromise) return initPromise;
 		state.initializing = true;
 
-		try {
-			if (config.mode === "meting" && config.meting) {
-				state.playlist = await fetchMetingPlaylist(config.meting);
-			} else if (config.mode === "local") {
-				state.playlist = config.localPlaylist || [];
-			}
+		initPromise = (async () => {
+			try {
+				if (config.mode === "meting" && config.meting) {
+					state.playlist = await fetchMetingPlaylist(config.meting);
+				} else if (config.mode === "local") {
+					state.playlist = config.localPlaylist || [];
+				}
 
-			if (state.playlist.length > 0) {
-				audio.volume = state.volume;
-				const startIndex =
-					state.playMode === 2
-						? Math.floor(Math.random() * state.playlist.length)
-						: 0;
-				state.initialized = true;
+				if (state.playlist.length > 0) {
+					audio.volume = state.volume;
+					const startIndex =
+						state.playMode === 2
+							? Math.floor(Math.random() * state.playlist.length)
+							: 0;
+					state.initialized = true;
 
-				emit("fm:init", {
-					playlist: state.playlist,
-					playMode: state.playMode,
-					volume: state.volume,
-					isMuted: state.isMuted,
-				});
+					emit("fm:init", {
+						playlist: state.playlist,
+						playMode: state.playMode,
+						volume: state.volume,
+						isMuted: state.isMuted,
+					});
 
-				loadTrack(startIndex, false);
-			} else {
+					loadTrack(startIndex, false);
+				} else {
+					state.initialized = true;
+					emit("fm:init", {
+						playlist: [],
+						playMode: state.playMode,
+						volume: state.volume,
+						isMuted: state.isMuted,
+					});
+					emit("fm:error", { message: config.i18n.noSongs });
+				}
+			} catch (e) {
+				console.error("Music Manager init error:", e);
 				state.initialized = true;
 				emit("fm:init", {
 					playlist: [],
@@ -239,21 +256,14 @@ export function initMusicManager(): void {
 					volume: state.volume,
 					isMuted: state.isMuted,
 				});
-				emit("fm:error", { message: config.i18n.noSongs });
+				emit("fm:error", { message: config.i18n.error });
+			} finally {
+				state.initializing = false;
+				initPromise = null;
 			}
-		} catch (e) {
-			console.error("Music Manager init error:", e);
-			state.initialized = true;
-			emit("fm:init", {
-				playlist: [],
-				playMode: state.playMode,
-				volume: state.volume,
-				isMuted: state.isMuted,
-			});
-			emit("fm:error", { message: config.i18n.error });
-		} finally {
-			state.initializing = false;
-		}
+		})();
+
+		return initPromise;
 	}
 
 	window.__fireflyMusic = {

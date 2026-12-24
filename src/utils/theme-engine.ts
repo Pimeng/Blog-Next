@@ -65,9 +65,9 @@ export function initThemeEngine(): void {
 			);
 		};
 
-		const prefersReduced = window.matchMedia(
-			"(prefers-reduced-motion: reduce)",
-		).matches;
+		const prefersReduced =
+			document.documentElement.dataset.teaMotion === "reduced" ||
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 		if (
 			wasDark === willBeDark ||

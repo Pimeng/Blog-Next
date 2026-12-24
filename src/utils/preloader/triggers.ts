@@ -8,6 +8,7 @@ import {
 } from "./internal";
 import {
 	canAutoPreload,
+	canIntentPreload,
 	HOT_ROUTES,
 	normalizeInternalUrl,
 	scheduleIdle,
@@ -73,7 +74,9 @@ function observeVisibleLinks(): void {
 		{ rootMargin: "120px 0px" },
 	);
 
-	targets.forEach((link) => currentObserver?.observe(link));
+	targets.forEach((link) => {
+		currentObserver?.observe(link);
+	});
 }
 
 function scheduleHotRoutes(): void {
@@ -112,7 +115,7 @@ function bindIntentListeners(): void {
 			const anchor = findLink(event.target);
 			if (!anchor) return;
 			const href = anchor.getAttribute("href");
-			if (!href) return;
+			if (!href || !canIntentPreload()) return;
 
 			if (hoverTimer !== null) window.clearTimeout(hoverTimer);
 			hoverTimer = window.setTimeout(() => {
@@ -140,7 +143,7 @@ function bindIntentListeners(): void {
 			const anchor = findLink(event.target);
 			if (!anchor) return;
 			const href = anchor.getAttribute("href");
-			if (href) {
+			if (href && canIntentPreload()) {
 				void preloadPage(href, { immediate: true });
 			}
 		},
@@ -181,6 +184,11 @@ export function initHotPagePreloader(): void {
 			);
 			if (now) preloadedPages.add(now);
 			observeVisibleLinks();
+			scheduleHotRoutes();
+		});
+		window.addEventListener("tea:preferences-change", () => {
+			observeVisibleLinks();
+			scheduleHotRoutes();
 		});
 	}
 

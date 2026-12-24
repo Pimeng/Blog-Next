@@ -53,11 +53,14 @@ const isPostPage = setOGTypeArticle || currentPath.startsWith("/posts/");
 	<Navbar />
 
 	<main class="flex-1 w-full py-4 sm:py-6 md:py-8">
-		<div class="tea-shell flex items-start gap-6 2xl:gap-7">
+		<div
+			class="tea-main-grid tea-shell flex items-start gap-6 2xl:gap-7"
+			data-is-post={isPostPage ? "true" : "false"}
+		>
 			<!-- Left Rail: Persisted across all page navigations ("no reload" app shell feel) -->
 			<div
 				transition:persist="tea-left-sidebar"
-				class="hidden lg:block w-[252px] 2xl:w-[276px] shrink-0 [@media(min-height:52rem)]:sticky top-20 self-start"
+				class="tea-left-rail hidden lg:block w-[252px] 2xl:w-[276px] shrink-0 [@media(min-height:52rem)]:sticky top-20 self-start"
 			>
 				<LeftSidebar />
 			</div>
@@ -74,7 +77,7 @@ const isPostPage = setOGTypeArticle || currentPath.startsWith("/posts/");
 			<div
 				transition:name="tea-right-pane"
 				class:list={[
-					"hidden xl:block w-[252px] 2xl:w-[272px] shrink-0 top-20 self-start",
+					"tea-right-rail hidden xl:block w-[252px] 2xl:w-[272px] shrink-0 top-20 self-start",
 					isPostPage && headings.length ? "sticky" : "[@media(min-height:52rem)]:sticky",
 				]}
 			>

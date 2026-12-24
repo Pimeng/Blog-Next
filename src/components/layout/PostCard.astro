@@ -134,7 +134,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 				<!-- Excerpt -->
 				{
 					excerpt && (
-						<p class="text-[0.86rem] leading-relaxed text-[var(--ink-secondary)] line-clamp-2">
+						<p class="tea-post-card-excerpt text-[0.86rem] leading-relaxed text-[var(--ink-secondary)] line-clamp-2">
 							{excerpt}
 						</p>
 					)
@@ -143,7 +143,7 @@ const categoryTone = getCategoryTone(entry.data.category);
 
 			<!-- Bottom Row: Tags + Subtle Read CTA -->
 			<div class="relative flex items-center justify-between gap-3 pt-1">
-				<div class="flex flex-wrap items-center gap-1.5 min-w-0">
+				<div class="tea-post-card-tags flex flex-wrap items-center gap-1.5 min-w-0">
 					{
 						entry.data.tags &&
 							entry.data.tags.slice(0, 3).map((tag) => (

@@ -20,8 +20,8 @@
 
 .custom-md {
 	color: var(--ink);
-	font-size: 0.98rem;
-	line-height: 1.82;
+	font-size: var(--tea-reading-font-size, 0.98rem);
+	line-height: var(--tea-reading-line-height, 1.82);
 	letter-spacing: 0.01em;
 
 	--tw-prose-body: var(--ink);

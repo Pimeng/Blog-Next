@@ -14,6 +14,10 @@
 	} from "@/components/features/music/music-types";
 	import RnpDesktopPlayer from "@/components/features/music/RnpDesktopPlayer.svelte";
 	import {
+		readSitePreferences,
+		SITE_PREFERENCES_EVENT,
+	} from "@/utils/site-preferences";
+	import {
 		fetchAmllTtml,
 		findTtmlLineIndexAtTime,
 		type TtmlLine,
@@ -33,6 +37,7 @@
 	let isMuted = false;
 	let accentRgb: [number, number, number] = [198, 96, 52];
 	let rnpTintRgb: [number, number, number] = [242, 224, 210];
+	let dynamicBackground = true;
 
 	let lrcLines: LyricLine[] = [];
 	let currentLrcIndex = -1;
@@ -266,18 +271,36 @@
 		}
 	}
 
+	function syncDynamicBackground() {
+		dynamicBackground =
+			document.documentElement.dataset.teaMusicBg !== "static";
+	}
+
+	function maybeAutoPlay() {
+		if (!readSitePreferences().autoPlayMusic) return;
+		const api = getMusicApi();
+		if (!api) return;
+		const st = api.getState();
+		if (!st.initialized || st.isPlaying || st.playlist.length === 0) return;
+		api.loadTrack(st.currentIndex, true);
+	}
+
 	onMount(() => {
+		syncDynamicBackground();
 		const api = getMusicApi();
 		syncFromApi();
 		if (api && !api.getState().initialized) {
 			loading = true;
 			void api.init().finally(() => {
 				syncFromApi();
+				maybeAutoPlay();
 				loading = false;
 			});
 		} else {
 			loading = false;
+			maybeAutoPlay();
 		}
+		window.addEventListener(SITE_PREFERENCES_EVENT, syncDynamicBackground);
 
 		unsubscribe = subscribeMusicEvents({
 			onInit: () => {
@@ -320,6 +343,7 @@
 
 	onDestroy(() => {
 		if (typeof window === "undefined") return;
+		window.removeEventListener(SITE_PREFERENCES_EVENT, syncDynamicBackground);
 		unsubscribe?.();
 		stopTimeLoop();
 		ttmlAbort?.abort();
@@ -345,15 +369,23 @@
 </script>
 
 <div class="relative flex-1 w-full h-[calc(100dvh-61px)] overflow-hidden text-white">
-	<!-- Shared Living Fluid Mesh Background -->
-	<FluidMeshBg
-		coverUrl={currentTrack?.pic}
-		{isPlaying}
-		onAccentChange={(rgb, pastel) => {
-			accentRgb = rgb;
-			rnpTintRgb = pastel;
-		}}
-	/>
+	<!-- Shared Living Fluid Mesh Background (or static gradient in smooth mode) -->
+	{#if dynamicBackground}
+		<FluidMeshBg
+			coverUrl={currentTrack?.pic}
+			{isPlaying}
+			onAccentChange={(rgb, pastel) => {
+				accentRgb = rgb;
+				rnpTintRgb = pastel;
+			}}
+		/>
+	{:else}
+		<div
+			aria-hidden="true"
+			class="fixed inset-0 z-0 pointer-events-none transition-colors duration-700"
+			style={`background: radial-gradient(ellipse 85% 70% at 25% 25%, rgba(${accentRgb.join(",")}, 0.58), transparent 72%), radial-gradient(ellipse 80% 75% at 80% 80%, rgba(${accentRgb.join(",")}, 0.36), transparent 70%), #090a10;`}
+		></div>
+	{/if}
 
 	<div class="relative z-10 w-full h-full">
 		{#if loading}

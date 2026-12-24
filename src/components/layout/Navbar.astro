@@ -1,6 +1,7 @@
 ---
 import MusicMiniPlayer from "@/components/features/MusicMiniPlayer.svelte";
 import SearchModal from "@/components/features/SearchModal.svelte";
+import SiteSettings from "@/components/features/SiteSettings.svelte";
 import NavbarDesktopLinks from "@/components/layout/NavbarDesktopLinks.astro";
 import NavbarMobileDrawer from "@/components/layout/NavbarMobileDrawer.astro";
 import {
@@ -127,6 +128,8 @@ const avatarSrc =
 					/>
 				</svg>
 			</button>
+
+			<SiteSettings client:idle />
 
 			<!-- Mobile Menu Toggle -->
 			<button

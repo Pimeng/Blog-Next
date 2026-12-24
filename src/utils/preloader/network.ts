@@ -13,6 +13,17 @@ const SKIP_EXT_RE =
 
 export function canAutoPreload(force = false): boolean {
 	if (force) return true;
+	if (document.documentElement.dataset.teaPreload !== "smart") return false;
+	if (document.documentElement.dataset.teaPerf === "smooth") return false;
+	return canPreloadOnNetwork();
+}
+
+export function canIntentPreload(): boolean {
+	if (document.documentElement.dataset.teaPreload === "off") return false;
+	return canPreloadOnNetwork();
+}
+
+function canPreloadOnNetwork(): boolean {
 	const conn = (
 		navigator as Navigator & { connection?: NetworkInformationLike }
 	).connection;
