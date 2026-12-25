@@ -134,64 +134,127 @@ function computeAutoTier(
 	return { tier: "full", reason: `${source}，可启用完整效果` };
 }
 
+interface PreferenceState {
+	current?: SitePreferences;
+}
+
+interface PreferencesWindow extends Window {
+	__teaSitePrefsInitialized?: boolean;
+	__teaSitePrefs?: PreferenceState;
+	__teaTakeInitialPrefs?: () => Partial<SitePreferences>;
+}
+
+function normalizeSitePreferences(
+	parsed: Partial<SitePreferences>,
+): SitePreferences {
+	return {
+		performanceMode: isPerformanceMode(parsed.performanceMode)
+			? parsed.performanceMode
+			: DEFAULT_SITE_PREFERENCES.performanceMode,
+		glassEffect:
+			typeof parsed.glassEffect === "boolean"
+				? parsed.glassEffect
+				: DEFAULT_SITE_PREFERENCES.glassEffect,
+		reduceMotion:
+			typeof parsed.reduceMotion === "boolean"
+				? parsed.reduceMotion
+				: DEFAULT_SITE_PREFERENCES.reduceMotion,
+		preloadMode: isPreloadMode(parsed.preloadMode)
+			? parsed.preloadMode
+			: DEFAULT_SITE_PREFERENCES.preloadMode,
+		autoPlayMusic:
+			typeof parsed.autoPlayMusic === "boolean"
+				? parsed.autoPlayMusic
+				: DEFAULT_SITE_PREFERENCES.autoPlayMusic,
+		musicDynamicBackground:
+			typeof parsed.musicDynamicBackground === "boolean"
+				? parsed.musicDynamicBackground
+				: DEFAULT_SITE_PREFERENCES.musicDynamicBackground,
+		feedColumns: isFeedColumns(parsed.feedColumns)
+			? parsed.feedColumns
+			: DEFAULT_SITE_PREFERENCES.feedColumns,
+		cardCovers:
+			typeof parsed.cardCovers === "boolean"
+				? parsed.cardCovers
+				: DEFAULT_SITE_PREFERENCES.cardCovers,
+		cardExcerpts:
+			typeof parsed.cardExcerpts === "boolean"
+				? parsed.cardExcerpts
+				: DEFAULT_SITE_PREFERENCES.cardExcerpts,
+		cardTags:
+			typeof parsed.cardTags === "boolean"
+				? parsed.cardTags
+				: DEFAULT_SITE_PREFERENCES.cardTags,
+		readingFontSize: isReadingFontSize(parsed.readingFontSize)
+			? parsed.readingFontSize
+			: DEFAULT_SITE_PREFERENCES.readingFontSize,
+		readingLineHeight: isReadingLineHeight(parsed.readingLineHeight)
+			? parsed.readingLineHeight
+			: DEFAULT_SITE_PREFERENCES.readingLineHeight,
+		focusReading:
+			typeof parsed.focusReading === "boolean"
+				? parsed.focusReading
+				: DEFAULT_SITE_PREFERENCES.focusReading,
+	};
+}
+
+function parsePreferences(raw: string | null): SitePreferences | undefined {
+	if (raw === null) return { ...DEFAULT_SITE_PREFERENCES };
+	try {
+		const value = JSON.parse(raw);
+		if (value && typeof value === "object" && !Array.isArray(value)) {
+			return normalizeSitePreferences(value);
+		}
+	} catch {
+		// A corrupt update must not replace a working snapshot.
+	}
+}
+
+// The layout, settings island and music page can start in any order.
+// Hand off storage events on first access, even before DOM initialization.
+function preferenceState(win: PreferencesWindow): PreferenceState {
+	if (win.__teaSitePrefs) return win.__teaSitePrefs;
+	const state: PreferenceState = {};
+	const initial = win.__teaTakeInitialPrefs?.();
+	if (initial) state.current = normalizeSitePreferences(initial);
+	win.__teaSitePrefs = state;
+
+	win.addEventListener("storage", (event) => {
+		if (event.key !== SITE_PREFERENCES_STORAGE_KEY && event.key !== null)
+			return;
+		try {
+			if (event.storageArea && event.storageArea !== win.localStorage) return;
+		} catch {
+			return;
+		}
+		const snapshot = parsePreferences(
+			event.key === null ? null : event.newValue,
+		);
+		if (!snapshot) return;
+		state.current = snapshot;
+		if (win.__teaSitePrefsInitialized) applySitePreferences();
+	});
+
+	return state;
+}
+
+function loadInitialPreferences(win: PreferencesWindow): SitePreferences {
+	try {
+		const stored = parsePreferences(
+			win.localStorage.getItem(SITE_PREFERENCES_STORAGE_KEY),
+		);
+		if (stored) return stored;
+	} catch {
+		// Even accessing window.localStorage can throw.
+	}
+	return { ...DEFAULT_SITE_PREFERENCES };
+}
+
 export function readSitePreferences(): SitePreferences {
 	if (typeof window === "undefined") return { ...DEFAULT_SITE_PREFERENCES };
-	try {
-		const raw = window.localStorage.getItem(SITE_PREFERENCES_STORAGE_KEY);
-		if (!raw) return { ...DEFAULT_SITE_PREFERENCES };
-		const parsed = JSON.parse(raw) as Partial<SitePreferences>;
-		return {
-			performanceMode: isPerformanceMode(parsed.performanceMode)
-				? parsed.performanceMode
-				: DEFAULT_SITE_PREFERENCES.performanceMode,
-			glassEffect:
-				typeof parsed.glassEffect === "boolean"
-					? parsed.glassEffect
-					: DEFAULT_SITE_PREFERENCES.glassEffect,
-			reduceMotion:
-				typeof parsed.reduceMotion === "boolean"
-					? parsed.reduceMotion
-					: DEFAULT_SITE_PREFERENCES.reduceMotion,
-			preloadMode: isPreloadMode(parsed.preloadMode)
-				? parsed.preloadMode
-				: DEFAULT_SITE_PREFERENCES.preloadMode,
-			autoPlayMusic:
-				typeof parsed.autoPlayMusic === "boolean"
-					? parsed.autoPlayMusic
-					: DEFAULT_SITE_PREFERENCES.autoPlayMusic,
-			musicDynamicBackground:
-				typeof parsed.musicDynamicBackground === "boolean"
-					? parsed.musicDynamicBackground
-					: DEFAULT_SITE_PREFERENCES.musicDynamicBackground,
-			feedColumns: isFeedColumns(parsed.feedColumns)
-				? parsed.feedColumns
-				: DEFAULT_SITE_PREFERENCES.feedColumns,
-			cardCovers:
-				typeof parsed.cardCovers === "boolean"
-					? parsed.cardCovers
-					: DEFAULT_SITE_PREFERENCES.cardCovers,
-			cardExcerpts:
-				typeof parsed.cardExcerpts === "boolean"
-					? parsed.cardExcerpts
-					: DEFAULT_SITE_PREFERENCES.cardExcerpts,
-			cardTags:
-				typeof parsed.cardTags === "boolean"
-					? parsed.cardTags
-					: DEFAULT_SITE_PREFERENCES.cardTags,
-			readingFontSize: isReadingFontSize(parsed.readingFontSize)
-				? parsed.readingFontSize
-				: DEFAULT_SITE_PREFERENCES.readingFontSize,
-			readingLineHeight: isReadingLineHeight(parsed.readingLineHeight)
-				? parsed.readingLineHeight
-				: DEFAULT_SITE_PREFERENCES.readingLineHeight,
-			focusReading:
-				typeof parsed.focusReading === "boolean"
-					? parsed.focusReading
-					: DEFAULT_SITE_PREFERENCES.focusReading,
-		};
-	} catch {
-		return { ...DEFAULT_SITE_PREFERENCES };
-	}
+	const state = preferenceState(window);
+	state.current ??= loadInitialPreferences(window);
+	return { ...state.current };
 }
 
 export function getHardwareProfile(): HardwareProfile {
@@ -308,50 +371,45 @@ export function applySitePreferences(
 	const root = document.documentElement;
 	const hardware = getHardwareProfile();
 	const tier = resolveEffectiveTier(prefs, hardware);
-	const reducedMotion =
-		prefs.reduceMotion ||
-		window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-	const motionReduced = reducedMotion || tier === "smooth";
-	const layoutBefore = [
-		root.dataset.teaFeedCols,
-		root.dataset.teaCardCovers,
-		root.dataset.teaCardExcerpt,
-		root.dataset.teaCardTags,
-		root.dataset.teaFocusReading,
-	].join("|");
-	const layoutAfter = [
-		prefs.feedColumns,
-		prefs.cardCovers ? "on" : "off",
-		prefs.cardExcerpts ? "on" : "off",
-		prefs.cardTags ? "on" : "off",
-		prefs.focusReading ? "on" : "off",
-	].join("|");
+	const reducedMotion = prefs.reduceMotion || hardware.reducedMotion;
+	const animate = notify && !reducedMotion && tier !== "smooth";
+	const data = root.dataset;
+	const attrs = {
+		teaPerf: tier,
+		teaBlur: prefs.glassEffect ? "on" : "off",
+		teaMotion: reducedMotion ? "reduced" : "full",
+		teaPreload: prefs.preloadMode,
+		teaMusicBg:
+			prefs.musicDynamicBackground && tier !== "smooth" ? "dynamic" : "static",
+		teaFeedCols: prefs.feedColumns,
+		teaCardCovers: prefs.cardCovers ? "on" : "off",
+		teaCardExcerpt: prefs.cardExcerpts ? "on" : "off",
+		teaCardTags: prefs.cardTags ? "on" : "off",
+		teaFontSize: prefs.readingFontSize,
+		teaLineHeight: prefs.readingLineHeight,
+		teaFocusReading: prefs.focusReading ? "on" : "off",
+	};
+	const layoutChanged =
+		animate &&
+		(data.teaFeedCols !== attrs.teaFeedCols ||
+			data.teaCardCovers !== attrs.teaCardCovers ||
+			data.teaCardExcerpt !== attrs.teaCardExcerpt ||
+			data.teaCardTags !== attrs.teaCardTags ||
+			data.teaFocusReading !== attrs.teaFocusReading);
 	const typographyChanged =
-		root.dataset.teaFontSize !== prefs.readingFontSize ||
-		root.dataset.teaLineHeight !== prefs.readingLineHeight;
-	const cardSnapshots =
-		notify && !motionReduced && layoutBefore !== layoutAfter
-			? captureVisibleCards()
-			: [];
+		animate &&
+		(data.teaFontSize !== attrs.teaFontSize ||
+			data.teaLineHeight !== attrs.teaLineHeight);
+	const cardSnapshots = layoutChanged ? captureVisibleCards() : [];
 
-	root.dataset.teaPerf = tier;
-	root.dataset.teaBlur = prefs.glassEffect ? "on" : "off";
-	root.dataset.teaMotion = reducedMotion ? "reduced" : "full";
-	root.dataset.teaPreload = prefs.preloadMode;
-	root.dataset.teaMusicBg =
-		prefs.musicDynamicBackground && tier !== "smooth" ? "dynamic" : "static";
-	root.dataset.teaFeedCols = prefs.feedColumns;
-	root.dataset.teaCardCovers = prefs.cardCovers ? "on" : "off";
-	root.dataset.teaCardExcerpt = prefs.cardExcerpts ? "on" : "off";
-	root.dataset.teaCardTags = prefs.cardTags ? "on" : "off";
-	root.dataset.teaFontSize = prefs.readingFontSize;
-	root.dataset.teaLineHeight = prefs.readingLineHeight;
-	root.dataset.teaFocusReading = prefs.focusReading ? "on" : "off";
+	for (const name of Object.keys(attrs) as (keyof typeof attrs)[]) {
+		if (data[name] !== attrs[name]) data[name] = attrs[name];
+	}
 
 	if (cardSnapshots.length > 0) {
 		animateCardReflow(cardSnapshots);
 	}
-	if (notify && !motionReduced && typographyChanged) {
+	if (typographyChanged) {
 		const content = document.querySelector<HTMLElement>(
 			".markdown-content, .custom-md",
 		);
@@ -371,43 +429,33 @@ export function applySitePreferences(
 }
 
 export function saveSitePreferences(prefs: SitePreferences): void {
+	if (typeof window === "undefined") return;
+	const snapshot = normalizeSitePreferences(prefs);
+	preferenceState(window).current = snapshot;
 	try {
 		window.localStorage.setItem(
 			SITE_PREFERENCES_STORAGE_KEY,
-			JSON.stringify(prefs),
+			JSON.stringify(snapshot),
 		);
 	} catch {
-		// Keep the in-memory settings active even when storage is unavailable.
+		// Keep the tab's snapshot. The next explicit save will try again.
 	}
-	applySitePreferences(prefs);
-}
-
-interface PreferencesWindow extends Window {
-	__teaSitePrefsInitialized?: boolean;
+	applySitePreferences();
 }
 
 export function initSitePreferences(): void {
+	if (typeof window === "undefined") return;
 	const win = window as PreferencesWindow;
 	if (win.__teaSitePrefsInitialized) return;
 	win.__teaSitePrefsInitialized = true;
 
 	applySitePreferences(readSitePreferences(), false);
 
+	const refresh = () => applySitePreferences();
 	const motionMql = window.matchMedia("(prefers-reduced-motion: reduce)");
-	motionMql.addEventListener("change", () => {
-		applySitePreferences(readSitePreferences(), true);
-	});
-
+	motionMql.addEventListener("change", refresh);
 	const connection = (navigator as NavigatorWithHints).connection;
-	connection?.addEventListener?.("change", () => {
-		applySitePreferences(readSitePreferences(), true);
-	});
-
-	window.addEventListener("storage", (event) => {
-		if (event.key === SITE_PREFERENCES_STORAGE_KEY || event.key === null) {
-			applySitePreferences(readSitePreferences(), true);
-		}
-	});
+	connection?.addEventListener?.("change", refresh);
 
 	document.addEventListener("astro:before-swap", (event) => {
 		const swapEvent = event as Event & { newDocument?: Document };
