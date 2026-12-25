@@ -29,7 +29,12 @@ export function initMusicManager(): void {
 	audio.crossOrigin = "anonymous";
 	audio.preload = "none";
 
-	const savedVol = localStorage.getItem("music-player-volume");
+	let savedVol: string | null = null;
+	try {
+		savedVol = localStorage.getItem("music-player-volume");
+	} catch {
+		// The player must still initialize when storage access is blocked.
+	}
 	const state = {
 		playlist: [] as Track[],
 		currentIndex: 0,
@@ -148,7 +153,11 @@ export function initMusicManager(): void {
 		state.isMuted = false;
 		audio.volume = clamped;
 		audio.muted = false;
-		localStorage.setItem("music-player-volume", clamped.toString());
+		try {
+			localStorage.setItem("music-player-volume", clamped.toString());
+		} catch {
+			// Audio and the UI still share the in-memory volume.
+		}
 		emit("fm:volume", { volume: clamped, isMuted: false });
 	}
 

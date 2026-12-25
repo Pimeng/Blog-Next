@@ -108,7 +108,12 @@ const preconnectOrigins = [
 				const cfg = { defaultMode, darkTheme, lightTheme };
 				window.__teaThemeCfg = cfg;
 				function applyTheme(doc) {
-					const stored = localStorage.getItem("theme") || cfg.defaultMode;
+					let stored = cfg.defaultMode;
+					try {
+						stored = localStorage.getItem("theme") || stored;
+					} catch {
+						// Keep the configured theme on first paint and during swaps.
+					}
 					const isDark =
 						stored === "dark" ||
 						(stored === "system" &&
@@ -159,56 +164,73 @@ const preconnectOrigins = [
 		<!-- Instant local preference initialization -->
 		<script is:inline>
 			(() => {
-				try {
-					const nav = navigator;
-					const raw = localStorage.getItem("tea_site_preferences_v1");
-					const p = raw ? JSON.parse(raw) : {};
-					const root = document.documentElement;
-					const cpuRaw = Number(nav.cpuPerformance);
-					const cpuTier = Number.isInteger(cpuRaw) && cpuRaw >= 0 && cpuRaw <= 32 ? cpuRaw : 0;
-					const cores = Number(nav.hardwareConcurrency) || 0;
-					const mem = Number(nav.deviceMemory) || 0;
-					const conn = nav.connection || {};
-					const reducedByOs = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-					let score = 2;
-					if (cpuTier > 0) {
-						if (cpuTier <= 1) score -= 2;
-						else if (cpuTier === 2) score -= 1;
-						else if (cpuTier >= 4) score += 1;
-					} else if (cores > 0) {
-						if (cores <= 2) score -= 2;
-						else if (cores <= 4) score -= 1;
-						else if (cores >= 8) score += 1;
+				if (window.__teaSitePrefs || window.__teaTakeInitialPrefs) return;
+				const key = "tea_site_preferences_v1";
+				let p = {};
+				// Keep the seed current if another tab writes before hydration.
+				function read(event) {
+					if (event && event.key !== key && event.key !== null) return;
+					try {
+						if (event?.storageArea && event.storageArea !== localStorage) return;
+						const raw = event ? event.newValue : localStorage.getItem(key);
+						const value = raw === null ? {} : JSON.parse(raw);
+						if (value && typeof value === "object" && !Array.isArray(value)) p = value;
+					} catch {
+						// Keep the last valid values, or defaults on first paint.
 					}
-					if (mem > 0) {
-						if (mem <= 2) score -= 2;
-						else if (mem <= 4) score -= 1;
-						else if (mem >= 8) score += 1;
-					}
-					let autoTier = score <= 0 ? "smooth" : score <= 2 ? "balanced" : "full";
-					if (reducedByOs || conn.saveData || conn.effectiveType === "2g" || conn.effectiveType === "slow-2g") autoTier = "smooth";
-					const allowedPerf = ["auto", "smooth", "balanced", "full"];
-					const perf = allowedPerf.includes(p.performanceMode) ? p.performanceMode : "auto";
-					const tier = perf === "auto" ? autoTier : perf;
-					const allowedPreload = ["smart", "hover", "off"];
-					root.dataset.teaPerf = tier;
-					root.dataset.teaBlur = p.glassEffect === false ? "off" : "on";
-					root.dataset.teaMotion = p.reduceMotion === true || reducedByOs ? "reduced" : "full";
-					root.dataset.teaPreload = allowedPreload.includes(p.preloadMode) ? p.preloadMode : "smart";
-					root.dataset.teaMusicBg = p.musicDynamicBackground === false || tier === "smooth" ? "static" : "dynamic";
-					const allowedCols = ["auto", "1", "2", "3"];
-					const allowedFont = ["small", "medium", "large", "xlarge"];
-					const allowedLine = ["compact", "standard", "loose"];
-					root.dataset.teaFeedCols = allowedCols.includes(p.feedColumns) ? p.feedColumns : "auto";
-					root.dataset.teaCardCovers = p.cardCovers === false ? "off" : "on";
-					root.dataset.teaCardExcerpt = p.cardExcerpts === false ? "off" : "on";
-					root.dataset.teaCardTags = p.cardTags === false ? "off" : "on";
-					root.dataset.teaFontSize = allowedFont.includes(p.readingFontSize) ? p.readingFontSize : "medium";
-					root.dataset.teaLineHeight = allowedLine.includes(p.readingLineHeight) ? p.readingLineHeight : "standard";
-					root.dataset.teaFocusReading = p.focusReading === true ? "on" : "off";
-				} catch {
-					// Preferences fall back to CSS defaults when storage is unavailable.
 				}
+				read();
+				window.addEventListener("storage", read);
+				window.__teaTakeInitialPrefs = () => {
+					window.removeEventListener("storage", read);
+					delete window.__teaTakeInitialPrefs;
+					return p;
+				};
+
+				const nav = navigator;
+				const root = document.documentElement;
+				const cpuRaw = Number(nav.cpuPerformance);
+				const cpuTier = Number.isInteger(cpuRaw) && cpuRaw >= 0 && cpuRaw <= 32 ? cpuRaw : 0;
+				const cores = Number(nav.hardwareConcurrency) || 0;
+				const mem = Number(nav.deviceMemory) || 0;
+				const conn = nav.connection || {};
+				const reducedByOs = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+				let score = 2;
+				if (cpuTier > 0) {
+					if (cpuTier <= 1) score -= 2;
+					else if (cpuTier === 2) score -= 1;
+					else if (cpuTier >= 4) score += 1;
+				} else if (cores > 0) {
+					if (cores <= 2) score -= 2;
+					else if (cores <= 4) score -= 1;
+					else if (cores >= 8) score += 1;
+				}
+				if (mem > 0) {
+					if (mem <= 2) score -= 2;
+					else if (mem <= 4) score -= 1;
+					else if (mem >= 8) score += 1;
+				}
+				let autoTier = score <= 0 ? "smooth" : score <= 2 ? "balanced" : "full";
+				if (reducedByOs || conn.saveData || conn.effectiveType === "2g" || conn.effectiveType === "slow-2g") autoTier = "smooth";
+				const allowedPerf = ["auto", "smooth", "balanced", "full"];
+				const perf = allowedPerf.includes(p.performanceMode) ? p.performanceMode : "auto";
+				const tier = perf === "auto" ? autoTier : perf;
+				const allowedPreload = ["smart", "hover", "off"];
+				root.dataset.teaPerf = tier;
+				root.dataset.teaBlur = p.glassEffect === false ? "off" : "on";
+				root.dataset.teaMotion = p.reduceMotion === true || reducedByOs ? "reduced" : "full";
+				root.dataset.teaPreload = allowedPreload.includes(p.preloadMode) ? p.preloadMode : "smart";
+				root.dataset.teaMusicBg = p.musicDynamicBackground === false || tier === "smooth" ? "static" : "dynamic";
+				const allowedCols = ["auto", "1", "2", "3"];
+				const allowedFont = ["small", "medium", "large", "xlarge"];
+				const allowedLine = ["compact", "standard", "loose"];
+				root.dataset.teaFeedCols = allowedCols.includes(p.feedColumns) ? p.feedColumns : "auto";
+				root.dataset.teaCardCovers = p.cardCovers === false ? "off" : "on";
+				root.dataset.teaCardExcerpt = p.cardExcerpts === false ? "off" : "on";
+				root.dataset.teaCardTags = p.cardTags === false ? "off" : "on";
+				root.dataset.teaFontSize = allowedFont.includes(p.readingFontSize) ? p.readingFontSize : "medium";
+				root.dataset.teaLineHeight = allowedLine.includes(p.readingLineHeight) ? p.readingLineHeight : "standard";
+				root.dataset.teaFocusReading = p.focusReading === true ? "on" : "off";
 			})();
 		</script>
 
